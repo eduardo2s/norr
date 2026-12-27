@@ -1,0 +1,100 @@
+<p align="center">
+  <img src="assets/norr-icon.png" alt="Norr — Dê norte aos seus dados" width="108" />
+</p>
+
+<h1 align="center">Norr</h1>
+
+<p align="center">
+  <strong>Dê norte aos seus dados.</strong><br />
+  O ESLint + Lighthouse local-first para seus arquivos de dados — construído com <strong>Polars</strong>, <strong>DuckDB</strong> e <strong>MCP</strong>.
+</p>
+
+<p align="center">
+  <a href="https://pypi.org/project/norr/"><img src="https://img.shields.io/pypi/v/norr?color=0369a1&label=PyPI" alt="PyPI version" /></a>
+  <img src="https://img.shields.io/badge/python-3.11%2B-0f172a" alt="Python 3.11+" />
+  <img src="https://img.shields.io/badge/engine-Polars%20%2B%20DuckDB-16a34a" alt="Polars + DuckDB" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-475569" alt="License MIT" /></a>
+</p>
+
+---
+
+## Por que o Norr existe?
+
+Recebeu um CSV em `latin-1` com `;`, um Excel bagunçado ou um Parquet de milhões de linhas e precisa saber **agora** se dá para confiar nos dados?
+
+O **Norr** roda **100% offline na sua máquina** (sem nuvem, sem telemetria, sem enviar CPFs ou planilhas financeiras para terceiros) e entrega em milissegundos:
+
+| Recurso | O que resolve na prática |
+| :--- | :--- |
+| **Data Health Score (0–100)** | Nota transparente dividida em 4 pilares (*Schema*, *Completude*, *Regras de Negócio* e *LGPD/PII*). |
+| **Leitor "Caos BR" + Multi-formato** | Detecta automaticamente `;`, `latin-1`/`cp1252`, decimais com vírgula (`1.250,90`), datas BR (`dd/mm/yyyy`), Excel, Parquet, JSON e URLs públicas. |
+| **Quarentena Instantânea** | Separa automaticamente `validos.csv` (pronto para uso) e `quarentena_erros.csv` (com coluna `_motivo_erro` explicando cada linha rejeitada). |
+| **Contract Diff (`norr diff`)** | Compara o contrato YAML que você já documentou contra a realidade dos dados — pega *shadow columns*, quebras de tipo e riscos LGPD esquecidos. |
+| **DuckDB Sandbox + MCP LGPD** | Consulte os dados em SQL ou via agentes de IA (Claude, Cursor, Antigravity) com **pseudonimização determinística** de CPF, CNPJ, e-mail, telefone e dados sensíveis (`cid`/`diagnostico`). |
+| **Portal Web Local (`norr ui`)** | Arraste 1 arquivo no navegador, veja o Data Health Score na hora e baixe CSV Limpo, Quarentena e Dossiê Executivo em HTML. |
+
+> **Benchmark real local:** `3.007.526 linhas` (NYC Yellow Taxi Parquet, 49 MB) validadas + separadas em quarentena em **31,9 ms** usando Polars + DuckDB.
+
+---
+
+## Instalação rápida
+
+```bash
+# Recomendado (via uv)
+uv tool install norr
+
+# Ou via pip
+pip install norr
+```
+
+---
+
+## Uso em 15 segundos
+
+### 1. Portal Web local (arrastar e soltar)
+```bash
+norr ui
+```
+Abra `http://127.0.0.1:8000`, arraste qualquer CSV, Excel ou Parquet e receba o **Data Health Score**, downloads de quarentena e o Dossiê HTML na hora.
+
+### 2. CLI (para terminal e CI/CD)
+```bash
+# Inferir contrato YAML + detectar PII/LGPD e datas BR automaticamente
+norr init vendas_base.csv -o vendas.contract.yaml
+
+# Validar novo lote + separar quarentena + gerar dossiê HTML executivo
+norr check vendas_lote.csv \
+  -c vendas.contract.yaml \
+  --quarantine-dir out/ \
+  --html dossie.html
+
+# Comparar seu contrato declarado contra a realidade dos dados
+norr diff vendas_lote.csv -c seu_contrato.yaml
+
+# Consultar com DuckDB (sandbox somente leitura + máscara LGPD ativa por padrão)
+norr ask vendas_base.csv "SELECT regiao, COUNT(*) AS pedidos, ROUND(SUM(valor_total), 2) AS total FROM data GROUP BY 1 ORDER BY 3 DESC"
+```
+
+### 3. Servidor MCP local para agentes de IA
+```bash
+norr mcp dados.csv -c contrato.yaml
+```
+Expõe 4 tools governadas via JSON-RPC (`stdio`): `get_contract`, `diff_contract`, `validate_file` e `query_duckdb` — sempre em sandbox DuckDB sem acesso externo a disco/rede e com pseudonimização LGPD preservando `GROUP BY` e `COUNT(DISTINCT)`.
+
+---
+
+## Desenvolvimento local
+
+```bash
+git clone https://github.com/<seu-usuario>/norr.git
+cd norr
+uv sync --python 3.12 --extra dev
+uv run python examples/fetch_public_demos.py
+uv run pytest -v
+```
+
+---
+
+## Licença
+
+Distribuído sob a licença **MIT**. Veja [LICENSE](LICENSE).

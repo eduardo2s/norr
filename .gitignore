@@ -1,0 +1,21 @@
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+dist/
+build/
+*.egg-info/
+.env
+
+# Rascunhos internos e dados gerados localmente
+MEMO.md
+assets/nanook-*.jpg
+examples/data/*.csv
+examples/data/*.parquet
+examples/data/*.yaml
+examples/data/*.html
+examples/data/big/
+examples/data/out_sus/
+!examples/generate_mocks.py
+!examples/fetch_public_demos.py

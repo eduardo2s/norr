@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Norr — Data Health Score, Quarentena &amp; Copiloto Local</title>
+  <link rel="icon" type="image/png" href="/static/favicon.png" />
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-soft: #f1f5f9;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --ink: #0f172a;
+      --muted: #475569;
+      --accent: #0369a1;
+      --accent-hover: #075985;
+      --accent-soft: #e0f2fe;
+      --ok: #166534;
+      --ok-bar: #16a34a;
+      --ok-soft: #dcfce7;
+      --warn: #92400e;
+      --warn-bar: #d97706;
+      --warn-soft: #fef3c7;
+      --err: #991b1b;
+      --err-bar: #dc2626;
+      --err-soft: #fee2e2;
+      --radius: 14px;
+      --shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 4px 16px rgba(15, 23, 42, 0.03);
+      --font: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+    }
+
+    header {
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .header-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 12px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--ink);
+    }
+
+    .brand img { width: 36px; height: 36px; border-radius: 10px; display: block; }
+    .brand h1 {
+      margin: 0;
+      font-weight: 800;
+      font-size: 1.12rem;
+      letter-spacing: -0.03em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tag-local {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--surface-soft);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+
+    .demo-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .demo-label { font-size: 0.78rem; color: var(--muted); font-weight: 600; }
+    .demo-bar .btn {
+      background: transparent;
+      border-color: var(--border);
+      color: var(--muted);
+      min-height: 36px;
+      padding: 6px 12px;
+      font-size: 0.8rem;
+      border-radius: 999px;
+    }
+    .demo-bar .btn:hover { color: var(--ink); border-color: var(--border-strong); background: var(--surface-soft); }
+    .demo-bar .btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: #bae6fd; }
+
+    main {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 16px 72px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 40;
+      max-width: min(420px, calc(100vw - 32px));
+      padding: 12px 16px;
+      border-radius: 11px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      border: 1px solid transparent;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
+    }
+    .toast-ok { background: var(--ok-soft); color: var(--ok); border-color: #bbf7d0; }
+    .toast-err { background: var(--err-soft); color: var(--err); border-color: #fecaca; }
+    .toast-info { background: var(--accent-soft); color: var(--accent); border-color: #bae6fd; }
+
+    section.card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      min-width: 0;
+    }
+
+    #dropCard.is-compact {
+      padding: 12px 18px;
+      gap: 0;
+    }
+    #dropCard.is-compact .drop-expanded { display: none; }
+    #dropCard:not(.is-compact) .drop-compact-bar { display: none; }
+    .drop-compact-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 0.86rem;
+    }
+
+    .stack { display: flex; flex-direction: column; gap: 14px; }
+    .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+    h2 { margin: 0; font-size: 1.06rem; font-weight: 750; letter-spacing: -0.02em; }
+    h3 { margin: 0; font-size: 0.95rem; font-weight: 700; }
+    p.muted { margin: 0; color: var(--muted); font-size: 0.88rem; }
+
+    /* Dropzone principal (Segundo 0) */
+    .dropzone {
+      border: 2px dashed var(--border-strong);
+      border-radius: 16px;
+      padding: 30px 20px;
+      background: var(--bg);
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .dropzone:hover, .dropzone.drag-active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .dropzone strong { font-size: 1.02rem; color: var(--ink); }
+
+    /* Card Canônico Data Health Score (Segundo 1) */
+    .score-canonical {
+      display: grid;
+      grid-template-columns: minmax(0, 270px) minmax(0, 1fr);
+      gap: 24px;
+      align-items: center;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px 22px;
+    }
+
+    .score-left { display: flex; align-items: center; gap: 16px; }
+    .donut {
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .donut-inner {
+      width: 50px;
+      height: 50px;
+      border-radius: 50%;
+      background: var(--surface);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 1.2rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .score-headline {
+      font-size: 1.65rem;
+      font-weight: 800;
+      line-height: 1.05;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+    }
+    .score-headline span { font-size: 0.92rem; font-weight: 500; color: var(--muted); }
+
+    .pillars-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px 28px;
+    }
+
+    .pillar-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      margin-bottom: 5px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .bar-track {
+      height: 6px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill { height: 100%; border-radius: 999px; }
+
+    /* Barra única de ações (esquerda: exportações, direita: ações técnicas discretas) */
+    .actions-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .actions-group {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .btn-ghost {
+      border-color: transparent;
+      background: transparent;
+      color: var(--muted);
+      padding: 8px 10px;
+    }
+    .btn-ghost:hover:not(:disabled) {
+      background: var(--surface-soft);
+      color: var(--ink);
+      border-color: transparent;
+    }
+
+    /* Underline tabs leves (sem competir visualmente com botões de ação) */
+    .tabs-bar {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--border);
+      margin-top: 4px;
+    }
+
+    .tab-btn {
+      appearance: none;
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--muted);
+      padding: 10px 14px;
+      min-height: 44px;
+      font-weight: 600;
+      font-size: 0.84rem;
+      cursor: pointer;
+      margin-bottom: -1px;
+      transition: color 0.15s ease, border-color 0.15s ease;
+    }
+    .tab-btn:hover { color: var(--ink); }
+    .tab-btn[aria-selected="true"] {
+      color: var(--ink);
+      border-bottom-color: var(--accent);
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      padding: 9px 14px;
+      border-radius: 9px;
+      font-weight: 600;
+      font-size: 0.85rem;
+      cursor: pointer;
+      min-height: 44px;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:hover:not(:disabled) { background: var(--surface-soft); border-color: var(--accent); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn[aria-pressed="true"] { background: var(--accent); color: #ffffff; border-color: var(--accent); }
+    .btn-primary { background: var(--ink); color: #ffffff; border-color: var(--ink); }
+    .btn-primary:hover:not(:disabled) { background: #1e293b; border-color: #1e293b; }
+    .btn-ok { background: #f0fdf4; color: var(--ok); border-color: #86efac; }
+    .btn-err { background: #fef2f2; color: var(--err); border-color: #fca5a5; }
+
+    .field-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    input[type="text"], input[type="url"], select {
+      flex: 1 1 220px;
+      min-width: 0;
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 0.88rem;
+      font-family: inherit;
+    }
+    .field-row input[type="file"] {
+      flex: 1 1 240px;
+      min-width: 0;
+      max-width: 100%;
+      font-size: 0.85rem;
+      color: var(--muted);
+      background: var(--bg);
+      border: 1px dashed var(--border-strong);
+      border-radius: 10px;
+      padding: 6px 10px;
+      min-height: 44px;
+      cursor: pointer;
+    }
+    .field-row input[type="file"]::file-selector-button {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 7px 12px;
+      margin-right: 12px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .field-row input[type="file"]::file-selector-button:hover {
+      background: var(--surface-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 3px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 700;
+    }
+    .pill-ok { background: var(--ok-soft); color: var(--ok); }
+    .pill-err { background: var(--err-soft); color: var(--err); }
+    .pill-warn { background: var(--warn-soft); color: var(--warn); }
+    .pill-info { background: var(--accent-soft); color: var(--accent); }
+
+    .metrics { display: flex; flex-wrap: wrap; gap: 10px; }
+    .metric {
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 14px; min-width: 104px;
+    }
+    .metric strong { display: block; font-size: 1.06rem; }
+    .metric span { color: var(--muted); font-size: 0.75rem; }
+
+    .table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--border); border-radius: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    tbody tr { content-visibility: auto; contain-intrinsic-size: auto 44px; }
+    th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--border); white-space: nowrap; vertical-align: top; }
+    td.wrap-cell { white-space: normal; min-width: 220px; overflow-wrap: anywhere; line-height: 1.45; }
+    th { background: transparent; color: var(--muted); font-weight: 700; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid var(--border-strong); }
+    tr:last-child td { border-bottom: none; }
+    .rule-meta { display: block; font-family: var(--mono); font-size: 0.74rem; color: var(--muted); margin-top: 2px; }
+    .sample-mono { font-family: var(--mono); font-size: 0.78rem; color: var(--muted); max-width: 210px; overflow: hidden; text-overflow: ellipsis; display: inline-block; }
+    code { background: var(--surface-soft); padding: 2px 6px; border-radius: 5px; font-family: var(--mono); font-size: 0.8rem; color: var(--ink); }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip {
+      background: var(--bg); border: 1px solid var(--border-strong); color: var(--ink);
+      padding: 8px 12px; min-height: 44px; border-radius: 999px; font-size: 0.8rem; font-weight: 500; cursor: pointer;
+    }
+    .chip:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+
+    pre.code-block {
+      margin: 0; padding: 14px; border-radius: 10px;
+      background: #0f172a; color: #e2e8f0; font-family: var(--mono); font-size: 0.8rem; overflow-x: auto; line-height: 1.5; max-width: 100%;
+    }
+
+    details.url-details {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+    }
+    details.url-details summary { cursor: pointer; font-weight: 600; font-size: 0.86rem; color: var(--muted); min-height: 30px; }
+
+    label.toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 0.84rem; color: var(--muted); font-weight: 600; cursor: pointer; }
+
+    dialog {
+      background: var(--surface); color: var(--ink); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 20px; width: min(760px, 94vw);
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2);
+    }
+    dialog::backdrop { background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(3px); }
+    dialog textarea {
+      width: 100%; min-height: min(360px, 45dvh); background: var(--bg); color: var(--ink);
+      border: 1px solid var(--border-strong); border-radius: 10px; padding: 12px; font-family: var(--mono); font-size: 0.82rem;
+    }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+
+    .hidden { display: none; }
+
+    @media (max-width: 780px) {
+      header { position: static; }
+      .demo-bar .btn { min-height: 44px; }
+      .score-canonical { grid-template-columns: 1fr; }
+      .pillars-grid { grid-template-columns: 1fr; }
+      section.card { padding: 16px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; animation: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <img src="/static/norr-icon.webp" alt="Logo Norr" width="36" height="36" />
+        <h1>
+          <span>Norr</span>
+          <span class="tag-local">100% Local · Polars + DuckDB</span>
+        </h1>
+      </div>
+
+      <div class="demo-bar" aria-label="Datasets de demonstração">
+        <span class="demo-label">Testar demo:</span>
+        <button type="button" class="btn" data-demo="datasus" aria-pressed="false">DATASUS / SUS</button>
+        <button type="button" class="btn" data-demo="brasilapi" aria-pressed="false">BrasilAPI</button>
+        <button type="button" class="btn" data-demo="vendas" aria-pressed="false">Vendas</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div id="statusToast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- SEGUNDO 0: Dropzone único (colapsa para 1 linha após carregar resultado) -->
+    <section class="card" id="dropCard">
+      <div class="drop-compact-bar">
+        <span class="muted">Arquivo ativo: <strong id="compactFileName" style="color:var(--ink);"></strong></span>
+        <button type="button" class="btn btn-ghost" id="btnToggleDrop">Trocar arquivo</button>
+      </div>
+
+      <div class="drop-expanded stack">
+        <div>
+          <h2>Arraste um arquivo e veja o Data Health Score em segundos</h2>
+          <p class="muted">Suporta CSV brasileiro (<code>;</code>, <code>latin-1</code>, vírgula decimal), Excel (<code>.xlsx</code>), Parquet e JSON — 100% offline.</p>
+        </div>
+
+        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Arraste um arquivo ou clique para selecionar">
+          <strong>Arraste seu CSV, Excel ou Parquet aqui</strong>
+          <p class="muted">ou clique para escolher um arquivo do computador (até 50 MB)</p>
+          <input type="file" id="fileBase" class="sr-only" accept=".csv,.parquet,.pq,.json,.ndjson,.jsonl,.xlsx" />
+          <button type="button" class="btn btn-primary" id="btnPickFile">Escolher arquivo</button>
+        </div>
+
+        <details class="url-details">
+          <summary>Ou carregar de uma URL pública (ex: BrasilAPI JSON / CSV remoto)</summary>
+          <div class="field-row" style="margin-top:10px;">
+            <label class="sr-only" for="urlBase">URL pública</label>
+            <input type="url" id="urlBase" value="https://brasilapi.com.br/api/banks/v1" placeholder="https://brasilapi.com.br/api/banks/v1" />
+            <button type="button" class="btn" id="btnInitUrl">Carregar URL</button>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <!-- SEGUNDO 1: Resultado Imediato (Data Health Score Canônico + Ações + Poder Técnico) -->
+    <section class="card hidden" id="resultCard">
+      <div class="card-head">
+        <div>
+          <h2 id="resultTitle">Data Health Score</h2>
+          <p class="muted" id="resultSubtitle">Auditoria instantânea concluída localmente.</p>
+        </div>
+        <span id="checkBadge" class="pill hidden"></span>
+      </div>
+
+      <div id="scoreCanonical" class="score-canonical"></div>
+
+      <!-- Barra única e limpa: apenas CSV Limpo + Quarentena com cor semântica; demais ações discretas -->
+      <div class="actions-bar">
+        <div class="actions-group">
+          <a class="btn btn-ok" href="/api/quarantine/valid.csv" download>↓ CSV Limpo</a>
+          <a class="btn btn-err" href="/api/quarantine/errors.csv" download>↓ Quarentena</a>
+        </div>
+        <div class="actions-group">
+          <a class="btn" href="/api/report.html" download>↓ Dossiê HTML</a>
+          <a class="btn btn-ghost" href="/api/report.html?inline=1" target="_blank" rel="noopener">Visualizar</a>
+          <button type="button" class="btn btn-ghost" id="btnOpenYaml">Editar YAML</button>
+          <button type="button" class="btn btn-ghost" id="btnCopyCli">Copiar CLI</button>
+        </div>
+      </div>
+
+      <div class="tabs-bar" role="tablist" aria-label="Ferramentas avançadas">
+        <button type="button" class="tab-btn" role="tab" aria-selected="true" data-panel="panelViolations">Violações</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-panel="panelBatch">Validar Novo Lote</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-panel="panelContract">Contrato &amp; Diff</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-panel="panelDuck">DuckDB + LGPD</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-panel="panelMcp">MCP</button>
+      </div>
+
+      <!-- Painel 1: Violações (4 colunas escaneáveis em 2s) -->
+      <div id="panelViolations" class="stack" role="tabpanel">
+        <p class="muted" id="reportMetrics" style="font-size:0.84rem;"></p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Nível</th>
+                <th scope="col">Coluna &amp; Regra</th>
+                <th scope="col">Detalhes</th>
+                <th scope="col">Amostras</th>
+              </tr>
+            </thead>
+            <tbody id="violationRows"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Painel 2: Validar novo lote contra o contrato ativo -->
+      <div id="panelBatch" class="stack hidden" role="tabpanel">
+        <p class="muted">Compare uma remessa mais recente contra o contrato ativo da base e atualize a nota e a quarentena.</p>
+        <div class="field-row">
+          <label class="sr-only" for="fileBatch">Novo lote</label>
+          <input type="file" id="fileBatch" accept=".csv,.parquet,.pq,.json,.ndjson,.jsonl,.xlsx" />
+          <button type="button" class="btn btn-primary" id="btnCheck">Validar Novo Lote</button>
+        </div>
+      </div>
+
+      <!-- Painel 3: Contrato & Diff YAML -->
+      <div id="panelContract" class="stack hidden" role="tabpanel">
+        <div class="field-row">
+          <label for="fileContractYaml" style="font-weight:600;font-size:0.86rem;">Importar contrato YAML existente (Diff):</label>
+          <input type="file" id="fileContractYaml" accept=".yaml,.yml" />
+          <button type="button" class="btn" id="btnUploadContract">Importar &amp; Comparar</button>
+        </div>
+
+        <div id="contractDiffArea" class="stack hidden">
+          <div class="card-head">
+            <h3>Auditoria de Contrato: Seu Contrato vs. Realidade Inferida</h3>
+            <span id="diffBadge" class="pill"></span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Nível</th>
+                  <th scope="col">Coluna</th>
+                  <th scope="col">Campo</th>
+                  <th scope="col">Declarado</th>
+                  <th scope="col">Norr Inferiu</th>
+                  <th scope="col">Observação</th>
+                </tr>
+              </thead>
+              <tbody id="diffRows"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Coluna</th>
+                <th scope="col">Tipo</th>
+                <th scope="col">Regras Inferidas</th>
+                <th scope="col">LGPD / PII</th>
+              </tr>
+            </thead>
+            <tbody id="contractRows"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Painel 4: DuckDB + LGPD -->
+      <div id="panelDuck" class="stack hidden" role="tabpanel">
+        <div class="card-head">
+          <p class="muted">Consulte via SQL DuckDB (tabela <code>data</code>) ou pergunte em português com pseudonimização automática.</p>
+          <div class="field-row">
+            <label class="toggle" for="chkMaskPii">
+              <input type="checkbox" id="chkMaskPii" checked />
+              Pseudonimizar PII / Sensíveis (LGPD)
+            </label>
+            <span id="askMode" class="pill pill-info hidden"></span>
+          </div>
+        </div>
+        <div class="chips" id="askChips"></div>
+        <div class="field-row">
+          <label class="sr-only" for="askTarget">Dataset alvo</label>
+          <select id="askTarget" style="flex:1 1 180px;max-width:230px;">
+            <option value="baseline">Dataset Base</option>
+            <option value="batch">Último Lote Validado</option>
+          </select>
+          <label class="sr-only" for="askInput">Pergunta ou SQL</label>
+          <input type="text" id="askInput" placeholder="Ex: resumo, nulos ou SELECT * FROM data LIMIT 10" />
+          <button type="button" class="btn btn-primary" id="btnAsk">Consultar</button>
+        </div>
+        <div id="askOutput" class="stack hidden">
+          <pre class="code-block" id="askSql"></pre>
+          <p class="muted" id="askNote"></p>
+          <div class="table-wrap">
+            <table>
+              <thead id="askHead"></thead>
+              <tbody id="askBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Painel 5: MCP & Objetivo CRISP-DM -->
+      <div id="panelMcp" class="stack hidden" role="tabpanel">
+        <div>
+          <h3 style="margin-bottom:6px;">Objetivo de negócio para o Dossiê (opcional)</h3>
+          <div class="field-row">
+            <label class="sr-only" for="goalInput">Objetivo de negócio</label>
+            <input type="text" id="goalInput" placeholder="Ex: Auditar remessa mensal antes do faturamento" />
+            <button type="button" class="btn" id="btnSaveGoal">Salvar objetivo</button>
+          </div>
+        </div>
+        <div>
+          <h3 style="margin-bottom:6px;">Servidor MCP Local (Claude, Cursor, Antigravity)</h3>
+          <p class="muted" style="margin-bottom:8px;">Exponha contrato, diff e consultas DuckDB sandbox com mascaramento automático de PII e dados sensíveis:</p>
+          <pre class="code-block" id="mcpSnippet">uv run norr mcp examples/data/datasus_sih_base.csv</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="yamlDialog" aria-labelledby="yamlDialogTitle">
+    <div class="card-head" style="margin-bottom:10px;">
+      <h2 id="yamlDialogTitle">Contrato de Dados (YAML)</h2>
+      <button type="button" class="btn" id="btnCloseYamlTop" aria-label="Fechar editor">Fechar</button>
+    </div>
+    <label class="sr-only" for="yamlEditor">Conteúdo YAML do contrato</label>
+    <textarea id="yamlEditor" spellcheck="false"></textarea>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="btnCloseYaml">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="btnSaveYaml">Salvar Contrato</button>
+    </div>
+  </dialog>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let currentDatasetName = "";
+    let currentRows = 0;
+
+    function escapeHtml(value) {
+      return String(value ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#39;");
+    }
+
+    let toastTimer = null;
+    function showToast(message, kind = "info") {
+      const el = $("statusToast");
+      el.className = `toast toast-${kind}`;
+      el.setAttribute("role", kind === "err" ? "alert" : "status");
+      el.textContent = message;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add("hidden"), 4200);
+    }
+
+    async function apiFetch(url, options = {}, triggerBtn = null) {
+      if (triggerBtn) {
+        triggerBtn.disabled = true;
+        triggerBtn.setAttribute("aria-busy", "true");
+      }
+      try {
+        const resp = await fetch(url, options);
+        const text = await resp.text();
+        let data = {};
+        try { data = text ? JSON.parse(text) : {}; } catch { data = { detail: text }; }
+        if (!resp.ok) throw new Error(data.detail || `Erro HTTP ${resp.status}`);
+        return data;
+      } catch (err) {
+        showToast(err.message || "Falha de comunicação com o servidor local.", "err");
+        throw err;
+      } finally {
+        if (triggerBtn) {
+          triggerBtn.disabled = false;
+          triggerBtn.removeAttribute("aria-busy");
+        }
+      }
+    }
+
+    // Abas secundárias
+    const panelIds = ["panelViolations", "panelBatch", "panelContract", "panelDuck", "panelMcp"];
+    const tabBtns = Array.from(document.querySelectorAll('[role="tab"]'));
+    function openPanel(panelId) {
+      panelIds.forEach((id) => $(id).classList.toggle("hidden", id !== panelId));
+      tabBtns.forEach((b) => b.setAttribute("aria-selected", String(b.dataset.panel === panelId)));
+    }
+    tabBtns.forEach((b) => b.addEventListener("click", () => openPanel(b.dataset.panel)));
+
+    function renderDynamicChips(contract) {
+      const chips = [
+        { label: "Resumo estatístico", q: "resumo" },
+        { label: "Contar nulos", q: "nulos" },
+      ];
+      const catCols = contract.schema.filter((c) => c.type === "string" && !c.pii && c.allowed_values).slice(0, 2);
+      for (const c of catCols) chips.push({ label: `Total por ${c.name}`, q: `total por ${c.name}` });
+      if (contract.schema.some((c) => c.type === "integer" || c.type === "float")) {
+        chips.push({ label: "Top 10 maiores", q: "top 10 maiores" });
+      }
+      const container = $("askChips");
+      container.innerHTML = "";
+      for (const item of chips) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "chip";
+        b.textContent = item.label;
+        b.addEventListener("click", () => { $("askInput").value = item.q; runAsk(); });
+        container.appendChild(b);
+      }
+    }
+
+    function renderContract(data) {
+      currentDatasetName = data.baseline_name || currentDatasetName;
+      if (data.rows !== undefined) currentRows = data.rows;
+
+      $("compactFileName").textContent = `${currentDatasetName} · ${currentRows} linhas`;
+      $("yamlEditor").value = data.contract_yaml || "";
+      if (data.business_goal !== undefined) $("goalInput").value = data.business_goal;
+
+      const targetArg = String(currentDatasetName).startsWith("http")
+        ? currentDatasetName
+        : `examples/data/${currentDatasetName}`;
+      $("mcpSnippet").textContent = `uv run norr mcp ${targetArg}`;
+
+      renderDynamicChips(data.contract);
+
+      const tbody = $("contractRows");
+      tbody.innerHTML = "";
+      for (const col of data.contract.schema) {
+        const rules = [];
+        if (!col.nullable) rules.push("not_null");
+        if (col.unique) rules.push("unique");
+        if (col.min !== undefined) rules.push(`min=${col.min}`);
+        if (col.max !== undefined) rules.push(`max=${col.max}`);
+        if (col.date_format) rules.push(`data(${col.date_format})`);
+        if (col.allowed_values) rules.push(`enum(${col.allowed_values.length})`);
+
+        let lgpdHtml = "-";
+        if (col.pii) lgpdHtml = `<span class="pill pill-warn">PII: ${escapeHtml(col.pii)}</span>`;
+        else if (col.lgpd_sensitive) lgpdHtml = `<span class="pill pill-warn">LGPD Sensível</span>`;
+
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong>${escapeHtml(col.name)}</strong></td>
+          <td><code>${escapeHtml(col.type)}</code></td>
+          <td>${escapeHtml(rules.join(", ") || "-")}</td>
+          <td>${lgpdHtml}</td>
+        `;
+        tbody.appendChild(tr);
+      }
+    }
+
+    function renderCanonicalScore(batchName, report, quarantine) {
+      const s = report.summary;
+      const sc = report.score;
+      const p = sc.pillars;
+      const passed = report.status === "passed";
+
+      $("resultTitle").textContent = `Data Health Score · ${batchName}`;
+      $("resultSubtitle").textContent = `${s.rows} linhas auditadas em ${s.duration_ms} ms · ${sc.pii_columns_detected} colunas PII/sensíveis monitoradas`;
+
+      const badge = $("checkBadge");
+      badge.className = `pill ${passed ? "pill-ok" : "pill-err"}`;
+      badge.textContent = passed ? "APROVADO" : "REPROVADO";
+
+      const ringColor = sc.total >= 80 ? "var(--ok-bar)" : (sc.total >= 60 ? "var(--warn-bar)" : "var(--err-bar)");
+      const textTone = sc.total >= 80 ? "var(--ok)" : (sc.total >= 60 ? "var(--warn)" : "var(--err)");
+
+      const pbar = (label, pts) => {
+        const pct = Math.round((pts / 25) * 100);
+        const col = pts >= 22 ? "var(--ok-bar)" : (pts >= 15 ? "var(--warn-bar)" : "var(--err-bar)");
+        return `
+          <div>
+            <div class="pillar-head"><span>${label}</span><strong>${escapeHtml(pts)} / 25</strong></div>
+            <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${col};"></div></div>
+          </div>`;
+      };
+
+      $("scoreCanonical").innerHTML = `
+        <div class="score-left">
+          <div class="donut" style="background:conic-gradient(${ringColor} 0 ${sc.total}%, #e2e8f0 ${sc.total}% 100%);">
+            <div class="donut-inner" style="color:${textTone};">${escapeHtml(sc.total)}</div>
+          </div>
+          <div>
+            <div class="score-headline" style="color:${textTone};">${escapeHtml(sc.total)} <span>/ 100</span></div>
+            <span class="muted" style="font-size:0.82rem;">Nota ${escapeHtml(sc.grade)}${quarantine ? ` · ${escapeHtml(quarantine.valid_rows)} limpas · ${escapeHtml(quarantine.quarantine_rows)} quarentena` : ""}</span>
+          </div>
+        </div>
+        <div class="pillars-grid">
+          ${pbar("Schema Match", p.schema)}
+          ${pbar("Completude", p.completeness)}
+          ${pbar("Regras de Negócio", p.rules)}
+          ${pbar("LGPD / PII Guard", p.lgpd)}
+        </div>
+      `;
+
+      $("reportMetrics").textContent = `${s.checks_passed}/${s.checks_total} checks aprovados · ${s.errors} erros · ${s.warnings} avisos`;
+
+      const tbody = $("violationRows");
+      tbody.innerHTML = "";
+      if (report.violations.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" style="color:var(--ok);font-weight:600;">Nenhuma violação encontrada. Arquivo 100% saudável.</td></tr>`;
+      } else {
+        const sorted = [...report.violations].sort((a, b) => (a.severity === "error" ? -1 : 1) - (b.severity === "error" ? -1 : 1));
+        for (const v of sorted) {
+          const pill = v.severity === "error" ? `<span class="pill pill-err">ERRO</span>` : `<span class="pill pill-warn">AVISO</span>`;
+          const rawSamples = (v.samples || []).slice(0, 3).map((x) => String(x)).join(", ") || "—";
+          const safeSamples = escapeHtml(rawSamples);
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td>${pill}</td>
+            <td><strong>${escapeHtml(v.column)}</strong><span class="rule-meta">${escapeHtml(v.rule)}</span></td>
+            <td class="wrap-cell">${escapeHtml(v.message)}</td>
+            <td><span class="sample-mono" title="${safeSamples}">${safeSamples}</span></td>
+          `;
+          tbody.appendChild(tr);
+        }
+      }
+
+      $("dropCard").classList.add("is-compact");
+      $("resultCard").classList.remove("hidden");
+    }
+
+    function renderContractDiff(diff) {
+      if (!diff) { $("contractDiffArea").classList.add("hidden"); return; }
+      const s = diff.summary;
+      const badge = $("diffBadge");
+      if (diff.in_sync) {
+        badge.className = "pill pill-ok";
+        badge.textContent = "100% EM SINCRONIA";
+      } else {
+        badge.className = `pill ${s.breaking > 0 || s.lgpd_gaps > 0 ? "pill-err" : "pill-warn"}`;
+        badge.textContent = `${s.total_differences} divergências · ${s.breaking} quebras · ${s.lgpd_gaps} LGPD`;
+      }
+      const tbody = $("diffRows");
+      tbody.innerHTML = "";
+      if (!diff.differences || diff.differences.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" style="color:var(--ok);font-weight:600;">Contrato 100% alinhado com a realidade dos dados.</td></tr>`;
+      } else {
+        for (const d of diff.differences) {
+          const cls = d.severity === "breaking" || d.severity === "lgpd_gap" ? "pill-err" : (d.severity === "drift" ? "pill-warn" : "pill-info");
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td><span class="pill ${cls}">${escapeHtml(d.severity.toUpperCase())}</span></td>
+            <td><strong>${escapeHtml(d.column)}</strong></td>
+            <td><code>${escapeHtml(d.field)}</code></td>
+            <td><code>${escapeHtml(Array.isArray(d.declared) ? d.declared.join(", ") : d.declared)}</code></td>
+            <td><code>${escapeHtml(Array.isArray(d.inferred) ? d.inferred.join(", ") : d.inferred)}</code></td>
+            <td class="wrap-cell">${escapeHtml(d.note)}</td>
+          `;
+          tbody.appendChild(tr);
+        }
+      }
+      $("contractDiffArea").classList.remove("hidden");
+    }
+
+    async function handleBaseFile(file) {
+      if (!file) return;
+      const form = new FormData();
+      form.append("file", file);
+      try {
+        const data = await apiFetch("/api/init", { method: "POST", body: form }, $("btnPickFile"));
+        document.querySelectorAll("[data-demo]").forEach((b) => b.setAttribute("aria-pressed", "false"));
+        $("contractDiffArea").classList.add("hidden");
+        $("askOutput").classList.add("hidden");
+        renderContract(data);
+        renderCanonicalScore(data.batch_name, data.report, data.quarantine);
+        openPanel("panelViolations");
+        showToast(`Auditoria instantânea de '${data.baseline_name}' concluída: Nota ${data.report.score.total}/100.`, "ok");
+      } catch {}
+    }
+
+    // Drag & Drop real no dropzone + botão Trocar arquivo
+    const dz = $("dropzone");
+    $("btnToggleDrop").addEventListener("click", () => $("dropCard").classList.remove("is-compact"));
+    $("btnPickFile").addEventListener("click", (e) => { e.stopPropagation(); $("fileBase").click(); });
+    dz.addEventListener("click", () => $("fileBase").click());
+    dz.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("fileBase").click(); } });
+    dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("drag-active"); });
+    dz.addEventListener("dragleave", () => dz.classList.remove("drag-active"));
+    dz.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dz.classList.remove("drag-active");
+      const file = e.dataTransfer?.files?.[0];
+      if (file) handleBaseFile(file);
+    });
+    $("fileBase").addEventListener("change", () => {
+      if ($("fileBase").files[0]) handleBaseFile($("fileBase").files[0]);
+    });
+
+    // Demos em 1 clique -> já mostra Data Health Score no topo!
+    document.querySelectorAll("[data-demo]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          const data = await apiFetch(`/api/load-demo/${btn.dataset.demo}`, { method: "POST" }, btn);
+          document.querySelectorAll("[data-demo]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+          $("contractDiffArea").classList.add("hidden");
+          $("askOutput").classList.add("hidden");
+          renderContract(data);
+          renderCanonicalScore(data.batch_name, data.report, data.quarantine);
+          openPanel("panelViolations");
+          showToast(`Demo '${btn.textContent.trim()}' carregado: Nota ${data.report.score.total}/100 (${data.quarantine.quarantine_rows} em quarentena).`, "ok");
+        } catch {}
+      });
+    });
+
+    $("btnInitUrl").addEventListener("click", async () => {
+      const url = $("urlBase").value.trim();
+      if (!url) return showToast("Informe uma URL pública (http/https).", "err");
+      try {
+        const data = await apiFetch(
+          "/api/init-url",
+          { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }) },
+          $("btnInitUrl")
+        );
+        $("contractDiffArea").classList.add("hidden");
+        renderContract(data);
+        renderCanonicalScore(data.batch_name, data.report, data.quarantine);
+        openPanel("panelViolations");
+        showToast(`URL carregada (${data.rows} linhas) · Nota ${data.report.score.total}/100.`, "ok");
+      } catch {}
+    });
+
+    $("btnCheck").addEventListener("click", async () => {
+      const file = $("fileBatch").files[0];
+      if (!file) return showToast("Selecione um lote para validar.", "err");
+      const form = new FormData();
+      form.append("file", file);
+      try {
+        const data = await apiFetch("/api/check", { method: "POST", body: form }, $("btnCheck"));
+        renderCanonicalScore(data.batch_name, data.report, data.quarantine);
+        openPanel("panelViolations");
+        showToast(`Lote validado em ${data.report.summary.duration_ms} ms · Nota ${data.report.score.total}/100.`, "ok");
+      } catch {}
+    });
+
+    $("btnCopyCli").addEventListener("click", async () => {
+      const slug = (currentDatasetName || "dados.csv").replace(/\.[^.]+$/, "");
+      const cmd = `norr check ${currentDatasetName || "lote.csv"} -c ${slug}.contract.yaml --quarantine-dir out/ --html dossie.html`;
+      try {
+        await navigator.clipboard.writeText(cmd);
+        showToast("Comando CLI/CI copiado para a área de transferência.", "ok");
+      } catch {
+        showToast(cmd, "info");
+      }
+    });
+
+    $("btnUploadContract").addEventListener("click", async () => {
+      const file = $("fileContractYaml").files[0];
+      if (!file) return showToast("Selecione um arquivo .yaml ou .yml.", "err");
+      const form = new FormData();
+      form.append("file", file);
+      try {
+        const data = await apiFetch("/api/contract/upload", { method: "POST", body: form }, $("btnUploadContract"));
+        renderContract({ contract: data.contract, contract_yaml: data.contract_yaml });
+        renderContractDiff(data.diff);
+        showToast(`Contrato '${data.filename}' importado e comparado.`, "ok");
+      } catch {}
+    });
+
+    async function runAsk() {
+      const question = $("askInput").value.trim();
+      if (!question) return showToast("Digite uma pergunta ou consulta SQL.", "err");
+      try {
+        const res = await apiFetch(
+          "/api/ask",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ question, target: $("askTarget").value, mask_pii: $("chkMaskPii").checked }),
+          },
+          $("btnAsk")
+        );
+        $("askMode").textContent = `${res.mode} · ${res.total_rows} linhas${res.pii_masked ? " · LGPD ON" : ""}`;
+        $("askMode").classList.remove("hidden");
+        $("askSql").textContent = res.sql;
+        $("askNote").textContent = res.note;
+        $("askHead").innerHTML = `<tr>${res.columns.map((c) => `<th scope="col">${escapeHtml(c)}</th>`).join("")}</tr>`;
+        $("askBody").innerHTML = res.rows.slice(0, 30)
+          .map((row) => `<tr>${res.columns.map((c) => `<td>${escapeHtml(row[c] ?? "")}</td>`).join("")}</tr>`)
+          .join("");
+        $("askOutput").classList.remove("hidden");
+      } catch {}
+    }
+
+    $("btnAsk").addEventListener("click", runAsk);
+    $("askInput").addEventListener("keydown", (e) => { if (e.key === "Enter") runAsk(); });
+
+    $("btnSaveGoal").addEventListener("click", async () => {
+      try {
+        await apiFetch("/api/goal", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ business_goal: $("goalInput").value }),
+        }, $("btnSaveGoal"));
+        showToast("Objetivo salvo para o Dossiê HTML.", "ok");
+      } catch {}
+    });
+
+    const yamlDialog = $("yamlDialog");
+    $("btnOpenYaml").addEventListener("click", () => yamlDialog.showModal());
+    $("btnCloseYaml").addEventListener("click", () => yamlDialog.close());
+    $("btnCloseYamlTop").addEventListener("click", () => yamlDialog.close());
+    yamlDialog.addEventListener("click", (e) => { if (e.target === yamlDialog) yamlDialog.close(); });
+
+    $("btnSaveYaml").addEventListener("click", async () => {
+      try {
+        const data = await apiFetch("/api/contract", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ yaml_text: $("yamlEditor").value }),
+        }, $("btnSaveYaml"));
+        renderContract({ contract: data.contract, contract_yaml: $("yamlEditor").value });
+        renderContractDiff(data.diff);
+        yamlDialog.close();
+        showToast("Contrato YAML atualizado.", "ok");
+      } catch {}
+    });
+  </script>
+</body>
+</html>

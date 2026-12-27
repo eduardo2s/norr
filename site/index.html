@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Norr — Dê norte aos seus dados (Polars + DuckDB)</title>
+  <meta name="description" content="Contratos de dados zero-config, quarentena instantânea de linhas quebradas e consultas DuckDB + MCP com proteção LGPD. Rode localmente em milhões de linhas em milissegundos." />
+  <link rel="icon" type="image/png" href="assets/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Newsreader:opsz,wght@6..72,600;6..72,700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-soft: #f1f5f9;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --ink: #0f172a;
+      --muted: #475569;
+      --accent: #0369a1;
+      --accent-soft: #e0f2fe;
+      --ok: #15803d;
+      --ok-bar: #16a34a;
+      --ok-soft: #dcfce7;
+      --warn: #92400e;
+      --warn-bar: #d97706;
+      --warn-soft: #fef3c7;
+      --err: #991b1b;
+      --err-bar: #dc2626;
+      --err-soft: #fee2e2;
+      --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 32px rgba(15, 23, 42, 0.05);
+      --shadow-float: 0 14px 36px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .wrap {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 22px;
+    }
+
+    /* Header */
+    header {
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .header-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 0;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--ink);
+      font-weight: 800;
+      font-size: 1.15rem;
+      letter-spacing: -0.03em;
+    }
+
+    .brand img {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      display: block;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .nav-links a {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 0.88rem;
+      font-weight: 500;
+      padding: 8px 12px;
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+      border-radius: 8px;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+
+    .nav-links a:hover {
+      color: var(--ink);
+      background: var(--surface-soft);
+    }
+
+    .install-pill {
+      appearance: none;
+      border: 1px solid #1e293b;
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      padding: 9px 14px;
+      min-height: 44px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: background 0.15s ease;
+    }
+
+    .install-pill:hover { background: #1e293b; }
+    .install-pill .prompt { color: #7dd3fc; }
+
+    /* Hero */
+    .hero {
+      padding: 52px 0 44px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+      gap: 44px;
+      align-items: center;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid #bae6fd;
+      font-weight: 700;
+      font-size: 0.78rem;
+      padding: 5px 12px;
+      border-radius: 999px;
+      margin-bottom: 18px;
+    }
+
+    h1 {
+      margin: 0 0 18px;
+      font-family: var(--font-serif);
+      font-weight: 700;
+      font-size: clamp(2.2rem, 4.4vw, 3.45rem);
+      line-height: 1.07;
+      letter-spacing: -0.025em;
+      color: var(--ink);
+    }
+
+    .lead {
+      margin: 0 0 26px;
+      color: var(--muted);
+      font-size: 1.04rem;
+      max-width: 52ch;
+    }
+
+    .cta-row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+
+    .btn {
+      padding: 11px 18px;
+      min-height: 44px;
+      border-radius: 10px;
+      font-weight: 650;
+      font-size: 0.9rem;
+      text-decoration: none;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn:hover { background: var(--surface-soft); border-color: var(--accent); }
+    .btn-dark { background: var(--ink); color: #ffffff; border-color: var(--ink); }
+    .btn-dark:hover { background: #1e293b; border-color: #1e293b; }
+
+    .trust-note {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    /* Hero Visual Showcase (Terminal + Overlapping Health Score Card) */
+    .showcase-frame {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: var(--shadow-card);
+      position: relative;
+      min-width: 0;
+    }
+
+    .terminal-win {
+      background: #161f2e;
+      color: #e2e8f0;
+      border-radius: 14px;
+      padding: 16px 18px 86px;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      line-height: 1.65;
+      overflow-x: auto;
+    }
+
+    .win-dots {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+    .win-dots span {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #475569;
+    }
+
+    .t-ok { color: #4ade80; }
+    .t-err { color: #fca5a5; }
+    .t-warn { color: #fcd34d; }
+    .t-dim { color: #94a3b8; }
+
+    .score-float {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: var(--shadow-float);
+      margin: -68px 0 0 auto;
+      width: min(350px, 100%);
+      position: relative;
+      z-index: 2;
+    }
+
+    .score-top {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+
+    .donut {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: conic-gradient(var(--ok-bar) 0 78%, #e2e8f0 78% 100%);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .donut::after {
+      content: "";
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--surface);
+    }
+
+    .score-title { font-size: 0.82rem; font-weight: 700; color: var(--ink); margin-bottom: 2px; }
+    .score-num { font-size: 1.35rem; font-weight: 800; line-height: 1.1; }
+    .score-num span { font-size: 0.82rem; font-weight: 500; color: var(--muted); }
+    .score-sub { font-size: 0.74rem; color: var(--muted); }
+
+    .pillar-list {
+      display: grid;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .pillar-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .pillar-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.76rem;
+      margin-bottom: 4px;
+    }
+
+    .bar-track {
+      height: 5px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar-fill { height: 100%; border-radius: 999px; }
+    .fill-ok { background: var(--ok-bar); }
+    .fill-warn { background: var(--warn-bar); }
+    .fill-err { background: var(--err-bar); }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.69rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .pill-ok { background: var(--ok-soft); color: var(--ok); }
+    .pill-warn { background: var(--warn-soft); color: var(--warn); }
+    .pill-err { background: var(--err-soft); color: var(--err); }
+
+    .score-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .mini-btn {
+      font-size: 0.74rem;
+      font-weight: 650;
+      padding: 8px 10px;
+      border-radius: 8px;
+      text-align: center;
+      text-decoration: none;
+      border: 1px solid;
+    }
+    .mini-ok { background: #f0fdf4; color: var(--ok); border-color: #bbf7d0; }
+    .mini-err { background: #fef2f2; color: var(--err); border-color: #fecaca; }
+
+    /* Bento 3 cards */
+    .bento {
+      padding: 8px 0 56px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .card h2 {
+      margin: 0;
+      font-size: 0.98rem;
+      font-weight: 750;
+      letter-spacing: -0.015em;
+    }
+
+    .mini-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.79rem;
+    }
+    .mini-table th, .mini-table td {
+      padding: 7px 6px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+    .mini-table th {
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.72rem;
+    }
+    .mini-table tr:last-child td { border-bottom: none; }
+
+    .tag-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .format-tag {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .speed-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: auto;
+    }
+
+    .speed-pill {
+      background: var(--surface-soft);
+      color: var(--muted);
+      font-size: 0.74rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .mcp-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.8rem;
+    }
+
+    .mcp-code {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--accent);
+    }
+
+    /* Quickstart strip */
+    .quickstart {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 48px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+      gap: 18px;
+      align-items: center;
+    }
+
+    .quickstart pre {
+      margin: 0;
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 16px;
+      border-radius: 12px;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      overflow-x: auto;
+      line-height: 1.65;
+    }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 24px 0 40px;
+      color: var(--muted);
+      font-size: 0.84rem;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    @media (max-width: 960px) {
+      .hero { grid-template-columns: 1fr; gap: 28px; padding-top: 32px; }
+      .bento { grid-template-columns: 1fr; }
+      .terminal-win { padding-bottom: 18px; }
+      .score-float { margin: 14px 0 0; width: 100%; }
+    }
+
+    @media (max-width: 640px) {
+      header { position: static; }
+      .install-pill { width: 100%; justify-content: center; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; animation: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap header-inner">
+      <a class="brand" href="#">
+        <img src="assets/norr-icon.webp" alt="Logo Norr" width="34" height="34" />
+        <span>Norr</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Navegação principal">
+        <a href="#recursos">Recursos</a>
+        <a href="#como-rodar">Benchmark 3M</a>
+        <a href="#mcp">MCP LGPD</a>
+      </nav>
+
+      <button type="button" class="install-pill" id="btnCopyInstall" aria-label="Copiar comando de instalação">
+        <span class="prompt">$</span>
+        <span id="installText">uv tool install norr</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <div>
+        <span class="eyebrow">Dê norte aos seus dados · 100% Offline · Polars + DuckDB</span>
+        <h1>O ESLint + Lighthouse para seus arquivos de dados.</h1>
+        <p class="lead">
+          Recebeu CSV ou Excel quebrado? Separe o que presta da quarentena, gere o dossiê de erros em segundos e mascare CPF, CNPJ, e-mail, telefone e dados sensíveis localmente — 100% offline.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-dark" href="#como-rodar">Testar localmente →</a>
+          <a class="btn" href="#recursos">Ver recursos</a>
+        </div>
+        <p class="trust-note">Sem telemetria · Seus dados nunca saem da máquina · Licença MIT</p>
+      </div>
+
+      <div class="showcase-frame" aria-label="Demonstração de terminal e Data Health Score">
+        <div class="terminal-win">
+          <div class="win-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+          <div><span class="t-dim">$</span> norr check yellow_2024_02.parquet -c nyc_taxi.contract.yaml</div>
+          <div class="t-ok">✓ 3.007.526 linhas validadas em 31.9 ms (Polars + DuckDB)</div>
+          <div class="t-err">✗ 185.615 linhas isoladas em quarentena</div>
+          <div class="t-dim">→ validos.csv + quarentena_erros.csv + dossie.html</div>
+          <br />
+          <div class="t-dim">Pilares:</div>
+          <div>schema_match &nbsp;&nbsp;<span class="t-ok">[PASS 25/25]</span></div>
+          <div>completude &nbsp;&nbsp;&nbsp;&nbsp;<span class="t-warn">[AVISO 17/25]</span></div>
+          <div>regras_negocio <span class="t-err">[FALHA 11/25]</span></div>
+          <div>lgpd_pii_guard <span class="t-ok">[PASS 25/25]</span></div>
+        </div>
+
+        <div class="score-float">
+          <div class="score-title">Data Health Score</div>
+          <div class="score-top">
+            <div class="donut" aria-hidden="true"></div>
+            <div>
+              <div class="score-num">78 <span>/ 100</span></div>
+              <div class="score-sub">Nota B · Ação recomendada</div>
+            </div>
+          </div>
+
+          <div class="pillar-list">
+            <div class="pillar-row">
+              <div>
+                <div class="pillar-head"><span>Schema Match</span><strong>25 / 25</strong></div>
+                <div class="bar-track"><div class="bar-fill fill-ok" style="width:100%"></div></div>
+              </div>
+              <span class="pill pill-ok">PASS</span>
+            </div>
+
+            <div class="pillar-row">
+              <div>
+                <div class="pillar-head"><span>Completude</span><strong>17 / 25</strong></div>
+                <div class="bar-track"><div class="bar-fill fill-warn" style="width:68%"></div></div>
+              </div>
+              <span class="pill pill-warn">6.2% Nulos</span>
+            </div>
+
+            <div class="pillar-row">
+              <div>
+                <div class="pillar-head"><span>Regras de Negócio</span><strong>11 / 25</strong></div>
+                <div class="bar-track"><div class="bar-fill fill-err" style="width:44%"></div></div>
+              </div>
+              <span class="pill pill-err">Outliers</span>
+            </div>
+
+            <div class="pillar-row">
+              <div>
+                <div class="pillar-head"><span>LGPD / PII Guard</span><strong>25 / 25</strong></div>
+                <div class="bar-track"><div class="bar-fill fill-ok" style="width:100%"></div></div>
+              </div>
+              <span class="pill pill-ok">PROTEGIDO</span>
+            </div>
+          </div>
+
+          <div class="score-actions">
+            <span class="mini-btn mini-ok">↓ CSV Limpo</span>
+            <span class="mini-btn mini-err">↓ Quarentena</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="bento" id="recursos">
+      <article class="card">
+        <h2>Contract Diff (Declarado vs Realidade)</h2>
+        <table class="mini-table">
+          <thead>
+            <tr>
+              <th scope="col">Coluna</th>
+              <th scope="col">Declarado</th>
+              <th scope="col">Real</th>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>num_aih</strong></td>
+              <td>unique</td>
+              <td>duplicado</td>
+              <td><span class="pill pill-err">QUEBRA</span></td>
+            </tr>
+            <tr>
+              <td><strong>obs_extra</strong></td>
+              <td>—</td>
+              <td>string</td>
+              <td><span class="pill pill-warn">DRIFT</span></td>
+            </tr>
+            <tr>
+              <td><strong>cpf_paciente</strong></td>
+              <td>sem tag</td>
+              <td>PII: cpf</td>
+              <td><span class="pill pill-err">LGPD</span></td>
+            </tr>
+            <tr>
+              <td><strong>valor_aih</strong></td>
+              <td>float</td>
+              <td>float</td>
+              <td><span class="pill pill-ok">OK</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </article>
+
+      <article class="card">
+        <h2>Feito para o Caos Real dos Arquivos</h2>
+        <div class="tag-grid">
+          <span class="format-tag">CSV com ;</span>
+          <span class="format-tag">latin-1 / cp1252</span>
+          <span class="format-tag">Decimais BR (1.250,90)</span>
+          <span class="format-tag">Excel (.xlsx)</span>
+          <span class="format-tag">Parquet / Arrow</span>
+          <span class="format-tag">JSON / BrasilAPI</span>
+        </div>
+        <div class="speed-row">
+          <span class="speed-pill">3M linhas Parquet em 31.9 ms</span>
+          <span class="speed-pill">Zero nuvem</span>
+        </div>
+      </article>
+
+      <article class="card" id="mcp">
+        <h2>MCP Local com Proteção LGPD</h2>
+        <div class="mcp-box">
+          <strong>Agente de IA:</strong> "Analise a amostra de internações por UF"
+        </div>
+        <div class="mcp-box">
+          <div><strong>Norr DuckDB MCP (sandbox):</strong></div>
+          <div class="mcp-code">[CPF: cpf_a9f3c21b], [Email: em_82f1@masked.lgpd]</div>
+        </div>
+        <div class="speed-row">
+          <span class="speed-pill">Pseudonimização determinística</span>
+          <span class="speed-pill">Zero vazamento</span>
+        </div>
+      </article>
+    </section>
+
+    <section class="quickstart" id="como-rodar">
+      <div>
+        <h2 style="margin:0 0 8px; font-size:1.25rem; font-family:var(--font-serif);">Rode em 15 segundos na sua máquina</h2>
+        <p class="lead" style="margin:0 0 14px; font-size:0.93rem;">
+          Funciona no terminal (para CI/CD e engenharia de dados) ou pelo Portal Web local (arraste 1 arquivo, veja o Data Health Score e baixe a quarentena).
+        </p>
+        <p style="margin:0; font-size:0.84rem; color:var(--muted);">
+          <strong>Times &amp; Consultorias:</strong> quer um link de recebimento para fornecedores/clientes validarem planilhas automaticamente com alertas?
+          <a href="mailto:contato@norr.dev?subject=Lista%20de%20espera%20-%20Norr%20Portal%20para%20Times" style="color:var(--accent); font-weight:600;">Entrar na lista de espera do piloto →</a>
+        </p>
+      </div>
+      <pre><code># 1. Inferir contrato + detectar PII/LGPD
+norr init datasus_sih_base.csv
+
+# 2. Validar lote + quarentena + dossiê HTML
+norr check lote.csv -c datasus.contract.yaml --quarantine-dir out/ --html dossie.html
+
+# 3. Comparar seu contrato com a realidade
+norr diff lote.csv -c seu_contrato.yaml
+
+# 4. Abrir Portal Web local ou servidor MCP
+norr ui   # ou: norr mcp datasus_sih_base.csv</code></pre>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <span>Norr · Data Linter &amp; Contract Guard · Open-Source MIT</span>
+    <span>100% local-first com Polars + DuckDB</span>
+  </footer>
+
+  <script>
+    const copyBtn = document.getElementById("btnCopyInstall");
+    const installText = document.getElementById("installText");
+    copyBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText("uv tool install norr");
+        installText.textContent = "copiado!";
+        setTimeout(() => { installText.textContent = "uv tool install norr"; }, 1600);
+      } catch {}
+    });
+  </script>
+</body>
+</html>
