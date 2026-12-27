@@ -139,6 +139,29 @@
     .install-pill:hover { background: #1e293b; }
     .install-pill .prompt { color: #7dd3fc; }
 
+    .lang-switch {
+      display: inline-flex;
+      border: 1px solid var(--border-strong);
+      border-radius: 9px;
+      overflow: hidden;
+      background: var(--surface);
+    }
+    .lang-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 8px 11px;
+      min-height: 44px;
+      cursor: pointer;
+    }
+    .lang-btn[aria-pressed="true"] {
+      background: var(--ink);
+      color: #ffffff;
+    }
+
     /* Hero */
     .hero {
       padding: 52px 0 44px;
@@ -510,31 +533,38 @@
       </a>
 
       <nav class="nav-links" aria-label="Navegação principal">
-        <a href="#recursos">Recursos</a>
-        <a href="#como-rodar">Benchmark 3M</a>
-        <a href="#mcp">MCP LGPD</a>
+        <a href="#recursos" data-i18n="nav_features">Recursos</a>
+        <a href="#como-rodar" data-i18n="nav_bench">Benchmark 3M</a>
+        <a href="#mcp" data-i18n="nav_mcp">MCP LGPD</a>
+        <a href="https://github.com/eduardo2s/norr" target="_blank" rel="noopener">GitHub</a>
       </nav>
 
-      <button type="button" class="install-pill" id="btnCopyInstall" aria-label="Copiar comando de instalação">
-        <span class="prompt">$</span>
-        <span id="installText">uv tool install norr</span>
-      </button>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div class="lang-switch" role="group" aria-label="Idioma / Language">
+          <button type="button" class="lang-btn" data-lang="pt" aria-pressed="true">PT</button>
+          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
+        </div>
+        <button type="button" class="install-pill" id="btnCopyInstall" aria-label="Copiar comando de instalação">
+          <span class="prompt">$</span>
+          <span id="installText">uv tool install norr</span>
+        </button>
+      </div>
     </div>
   </header>
 
   <main class="wrap">
     <section class="hero">
       <div>
-        <span class="eyebrow">Dê norte aos seus dados · 100% Offline · Polars + DuckDB</span>
-        <h1>O ESLint + Lighthouse para seus arquivos de dados.</h1>
-        <p class="lead">
+        <span class="eyebrow" data-i18n="eyebrow">Dê norte aos seus dados · 100% Offline · Polars + DuckDB</span>
+        <h1 data-i18n="h1">O ESLint + Lighthouse para seus arquivos de dados.</h1>
+        <p class="lead" data-i18n="lead">
           Recebeu CSV ou Excel quebrado? Separe o que presta da quarentena, gere o dossiê de erros em segundos e mascare CPF, CNPJ, e-mail, telefone e dados sensíveis localmente — 100% offline.
         </p>
         <div class="cta-row">
-          <a class="btn btn-dark" href="#como-rodar">Testar localmente →</a>
-          <a class="btn" href="#recursos">Ver recursos</a>
+          <a class="btn btn-dark" href="#como-rodar" data-i18n="cta_primary">Testar localmente →</a>
+          <a class="btn" href="https://github.com/eduardo2s/norr" target="_blank" rel="noopener" data-i18n="cta_secondary">Ver no GitHub</a>
         </div>
-        <p class="trust-note">Sem telemetria · Seus dados nunca saem da máquina · Licença MIT</p>
+        <p class="trust-note" data-i18n="trust">Sem telemetria · Seus dados nunca saem da máquina · Licença MIT</p>
       </div>
 
       <div class="showcase-frame" aria-label="Demonstração de terminal e Data Health Score">
@@ -606,13 +636,13 @@
 
     <section class="bento" id="recursos">
       <article class="card">
-        <h2>Contract Diff (Declarado vs Realidade)</h2>
+        <h2 data-i18n="bento1_title">Diff de Contrato (Declarado vs Realidade)</h2>
         <table class="mini-table">
           <thead>
             <tr>
-              <th scope="col">Coluna</th>
-              <th scope="col">Declarado</th>
-              <th scope="col">Real</th>
+              <th scope="col" data-i18n="th_col">Coluna</th>
+              <th scope="col" data-i18n="th_decl">Declarado</th>
+              <th scope="col" data-i18n="th_real">Real</th>
               <th scope="col">Status</th>
             </tr>
           </thead>
@@ -646,44 +676,44 @@
       </article>
 
       <article class="card">
-        <h2>Feito para o Caos Real dos Arquivos</h2>
+        <h2 data-i18n="bento2_title">Feito para o Caos Real dos Arquivos</h2>
         <div class="tag-grid">
-          <span class="format-tag">CSV com ;</span>
+          <span class="format-tag">CSV ( ; / , )</span>
           <span class="format-tag">latin-1 / cp1252</span>
-          <span class="format-tag">Decimais BR (1.250,90)</span>
+          <span class="format-tag">1.250,90 · dd/mm/yyyy</span>
           <span class="format-tag">Excel (.xlsx)</span>
           <span class="format-tag">Parquet / Arrow</span>
-          <span class="format-tag">JSON / BrasilAPI</span>
+          <span class="format-tag">JSON / APIs</span>
         </div>
         <div class="speed-row">
-          <span class="speed-pill">3M linhas Parquet em 31.9 ms</span>
-          <span class="speed-pill">Zero nuvem</span>
+          <span class="speed-pill" data-i18n="speed_1">3M linhas Parquet em 31.9 ms</span>
+          <span class="speed-pill" data-i18n="speed_2">Zero nuvem</span>
         </div>
       </article>
 
       <article class="card" id="mcp">
-        <h2>MCP Local com Proteção LGPD</h2>
-        <div class="mcp-box">
-          <strong>Agente de IA:</strong> "Analise a amostra de internações por UF"
+        <h2 data-i18n="bento3_title">MCP Local com Proteção PII/LGPD</h2>
+        <div class="mcp-box" data-i18n="mcp_prompt">
+          <strong>Agente de IA:</strong> "Analise a amostra de registros por região"
         </div>
         <div class="mcp-box">
           <div><strong>Norr DuckDB MCP (sandbox):</strong></div>
           <div class="mcp-code">[CPF: cpf_a9f3c21b], [Email: em_82f1@masked.lgpd]</div>
         </div>
         <div class="speed-row">
-          <span class="speed-pill">Pseudonimização determinística</span>
-          <span class="speed-pill">Zero vazamento</span>
+          <span class="speed-pill" data-i18n="mcp_pill1">Pseudonimização determinística</span>
+          <span class="speed-pill" data-i18n="mcp_pill2">Zero vazamento</span>
         </div>
       </article>
     </section>
 
     <section class="quickstart" id="como-rodar">
       <div>
-        <h2 style="margin:0 0 8px; font-size:1.25rem; font-family:var(--font-serif);">Rode em 15 segundos na sua máquina</h2>
-        <p class="lead" style="margin:0 0 14px; font-size:0.93rem;">
-          Funciona no terminal (para CI/CD e engenharia de dados) ou pelo Portal Web local (arraste 1 arquivo, veja o Data Health Score e baixe a quarentena).
+        <h2 style="margin:0 0 8px; font-size:1.25rem; font-family:var(--font-serif);" data-i18n="qs_title">Rode em 15 segundos na sua máquina</h2>
+        <p class="lead" style="margin:0 0 14px; font-size:0.93rem;" data-i18n="qs_desc">
+          Funciona no terminal (para CI/CD e engenharia de dados) ou pelo Portal Web local (arraste 1 arquivo, veja a Nota de Saúde e baixe a quarentena).
         </p>
-        <p style="margin:0; font-size:0.84rem; color:var(--muted);">
+        <p style="margin:0; font-size:0.84rem; color:var(--muted);" data-i18n="qs_waitlist">
           <strong>Times &amp; Consultorias:</strong> quer um link de recebimento para fornecedores/clientes validarem planilhas automaticamente com alertas?
           <a href="mailto:contato@norr.dev?subject=Lista%20de%20espera%20-%20Norr%20Portal%20para%20Times" style="color:var(--accent); font-weight:600;">Entrar na lista de espera do piloto →</a>
         </p>
@@ -703,8 +733,8 @@ norr ui   # ou: norr mcp datasus_sih_base.csv</code></pre>
   </main>
 
   <footer class="wrap">
-    <span>Norr · Data Linter &amp; Contract Guard · Open-Source MIT</span>
-    <span>100% local-first com Polars + DuckDB</span>
+    <span data-i18n="footer_left">Norr — Dê norte aos seus dados · Open-Source MIT</span>
+    <span data-i18n="footer_right">100% local-first com Polars + DuckDB</span>
   </footer>
 
   <script>
@@ -713,10 +743,83 @@ norr ui   # ou: norr mcp datasus_sih_base.csv</code></pre>
     copyBtn.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText("uv tool install norr");
-        installText.textContent = "copiado!";
+        installText.textContent = currentLang === "en" ? "copied!" : "copiado!";
         setTimeout(() => { installText.textContent = "uv tool install norr"; }, 1600);
       } catch {}
     });
+
+    const I18N = {
+      pt: {
+        nav_features: "Recursos",
+        nav_bench: "Benchmark 3M",
+        nav_mcp: "MCP LGPD",
+        eyebrow: "Dê norte aos seus dados · 100% Offline · Polars + DuckDB",
+        h1: "O ESLint + Lighthouse para seus arquivos de dados.",
+        lead: "Recebeu CSV ou Excel quebrado? Separe o que presta da quarentena, gere o dossiê de erros em segundos e mascare CPF, CNPJ, e-mail, telefone e dados sensíveis localmente — 100% offline.",
+        cta_primary: "Testar localmente →",
+        cta_secondary: "Ver no GitHub",
+        trust: "Sem telemetria · Seus dados nunca saem da máquina · Licença MIT",
+        bento1_title: "Diff de Contrato (Declarado vs Realidade)",
+        th_col: "Coluna",
+        th_decl: "Declarado",
+        th_real: "Real",
+        bento2_title: "Feito para o Caos Real dos Arquivos",
+        speed_1: "3M linhas Parquet em 31.9 ms",
+        speed_2: "Zero nuvem",
+        bento3_title: "MCP Local com Proteção PII/LGPD",
+        mcp_prompt: '<strong>Agente de IA:</strong> "Analise a amostra de registros por região"',
+        mcp_pill1: "Pseudonimização determinística",
+        mcp_pill2: "Zero vazamento",
+        qs_title: "Rode em 15 segundos na sua máquina",
+        qs_desc: "Funciona no terminal (para CI/CD e engenharia de dados) ou pelo Portal Web local (arraste 1 arquivo, veja a Nota de Saúde e baixe a quarentena).",
+        qs_waitlist: '<strong>Times &amp; Consultorias:</strong> quer um link de recebimento para fornecedores/clientes validarem planilhas automaticamente com alertas? <a href="mailto:contato@norr.dev?subject=Lista%20de%20espera%20-%20Norr%20Portal%20para%20Times" style="color:var(--accent); font-weight:600;">Entrar na lista de espera do piloto →</a>',
+        footer_left: "Norr — Dê norte aos seus dados · Open-Source MIT",
+        footer_right: "100% local-first com Polars + DuckDB",
+      },
+      en: {
+        nav_features: "Features",
+        nav_bench: "3M Benchmark",
+        nav_mcp: "Safe MCP",
+        eyebrow: "Give your data a true north · 100% Offline · Polars + DuckDB",
+        h1: "The ESLint + Lighthouse for your data files.",
+        lead: "Got a messy CSV or Excel file? Split clean rows from quarantine, generate an executive error dossier in seconds, and mask PII & sensitive fields locally — 100% offline.",
+        cta_primary: "Try locally →",
+        cta_secondary: "View on GitHub",
+        trust: "Zero telemetry · Your data never leaves your machine · MIT License",
+        bento1_title: "Contract Diff (Declared vs Reality)",
+        th_col: "Column",
+        th_decl: "Declared",
+        th_real: "Actual",
+        bento2_title: "Built for Messy Real-World Files",
+        speed_1: "3M Parquet rows in 31.9 ms",
+        speed_2: "Zero cloud",
+        bento3_title: "PII-Safe Local MCP Server",
+        mcp_prompt: '<strong>AI Agent:</strong> "Analyze sample records grouped by region"',
+        mcp_pill1: "Deterministic pseudonymization",
+        mcp_pill2: "Zero cloud leak",
+        qs_title: "Run locally in 15 seconds",
+        qs_desc: "Works in your terminal (for CI/CD and data engineering) or via the local Web Portal (drop 1 file, inspect the Data Health Score, and download clean vs. quarantine CSVs).",
+        qs_waitlist: '<strong>Teams &amp; Consultancies:</strong> want a hosted upload link where suppliers validate spreadsheets automatically with alerts? <a href="mailto:contato@norr.dev?subject=Waitlist%20-%20Norr%20Teams%20Portal" style="color:var(--accent); font-weight:600;">Join the pilot waitlist →</a>',
+        footer_left: "Norr — Give your data a true north · Open-Source MIT",
+        footer_right: "100% local-first with Polars + DuckDB",
+      },
+    };
+
+    let currentLang = localStorage.getItem("norr_lang") || (navigator.language?.startsWith("pt") ? "pt" : "en");
+    function setLang(lang) {
+      currentLang = I18N[lang] ? lang : "pt";
+      localStorage.setItem("norr_lang", currentLang);
+      document.documentElement.lang = currentLang === "pt" ? "pt-BR" : "en";
+      document.querySelectorAll("[data-i18n]").forEach((el) => {
+        const key = el.dataset.i18n;
+        if (I18N[currentLang][key] !== undefined) el.innerHTML = I18N[currentLang][key];
+      });
+      document.querySelectorAll(".lang-btn").forEach((b) => {
+        b.setAttribute("aria-pressed", String(b.dataset.lang === currentLang));
+      });
+    }
+    document.querySelectorAll(".lang-btn").forEach((b) => b.addEventListener("click", () => setLang(b.dataset.lang)));
+    setLang(currentLang);
   </script>
 </body>
 </html>

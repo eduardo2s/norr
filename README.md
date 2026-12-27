@@ -1,12 +1,16 @@
 <p align="center">
-  <img src="assets/norr-icon.png" alt="Norr — Dê norte aos seus dados" width="108" />
+  <img src="assets/norr-icon.png" alt="Norr — Give your data a true north" width="108" />
 </p>
 
 <h1 align="center">Norr</h1>
 
 <p align="center">
-  <strong>Dê norte aos seus dados.</strong><br />
-  O ESLint + Lighthouse local-first para seus arquivos de dados — construído com <strong>Polars</strong>, <strong>DuckDB</strong> e <strong>MCP</strong>.
+  <strong>Give your data a true north.</strong><br />
+  The local-first ESLint + Lighthouse for your data files — built with <strong>Polars</strong>, <strong>DuckDB</strong>, and <strong>MCP</strong>.
+</p>
+
+<p align="center">
+  <strong>English</strong> · <a href="README.pt-BR.md">Português (BR)</a>
 </p>
 
 <p align="center">
@@ -17,77 +21,77 @@
 </p>
 
 <p align="center">
-  <img src="assets/norr-demo.gif" alt="Demonstração do Norr: check, diff e Portal Web local" width="860" />
+  <img src="assets/norr-demo.gif" alt="Norr demo: check, diff, and local Web Portal" width="860" />
 </p>
 
 ---
 
-## Por que o Norr existe?
+## Why Norr?
 
-Recebeu um CSV em `latin-1` com `;`, um Excel bagunçado ou um Parquet de milhões de linhas e precisa saber **agora** se dá para confiar nos dados?
+Got a messy CSV (`;`, `latin-1`, comma decimals), a broken Excel sheet, or a multi-million-row Parquet file and need to know **right now** if you can trust it?
 
-O **Norr** roda **100% offline na sua máquina** (sem nuvem, sem telemetria, sem enviar CPFs ou planilhas financeiras para terceiros) e entrega em milissegundos:
+**Norr** runs **100% offline on your machine** (no cloud uploads, no telemetry, no leaking PII to third-party SaaS) and delivers in milliseconds:
 
-| Recurso | O que resolve na prática |
+| Feature | What it solves |
 | :--- | :--- |
-| **Data Health Score (0–100)** | Nota transparente dividida em 4 pilares (*Schema*, *Completude*, *Regras de Negócio* e *LGPD/PII*). |
-| **Leitor "Caos BR" + Multi-formato** | Detecta automaticamente `;`, `latin-1`/`cp1252`, decimais com vírgula (`1.250,90`), datas BR (`dd/mm/yyyy`), Excel, Parquet, JSON e URLs públicas. |
-| **Quarentena Instantânea** | Separa automaticamente `validos.csv` (pronto para uso) e `quarentena_erros.csv` (com coluna `_motivo_erro` explicando cada linha rejeitada). |
-| **Contract Diff (`norr diff`)** | Compara o contrato YAML que você já documentou contra a realidade dos dados — pega *shadow columns*, quebras de tipo e riscos LGPD esquecidos. |
-| **DuckDB Sandbox + MCP LGPD** | Consulte os dados em SQL ou via agentes de IA (Claude, Cursor, Antigravity) com **pseudonimização determinística** de CPF, CNPJ, e-mail, telefone e dados sensíveis (`cid`/`diagnostico`). |
-| **Portal Web Local (`norr ui`)** | Arraste 1 arquivo no navegador, veja o Data Health Score na hora e baixe CSV Limpo, Quarentena e Dossiê Executivo em HTML. |
+| **Data Health Score (0–100)** | Transparent score across 4 pillars (*Schema*, *Completeness*, *Business Rules*, and *PII / Privacy Guard*). |
+| **Messy Real-World Reader** | Auto-detects `;` separators, `latin-1`/`cp1252` encodings, comma decimals (`1.250,90`), `dd/mm/yyyy` dates, Excel, Parquet, JSON, and public URLs. |
+| **Instant Quarantine** | Splits batches into `validos.csv` (clean & ready) and `quarentena_erros.csv` (with exact row-level failure reasons). |
+| **Contract Diff (`norr diff`)** | Compares your declared YAML contract against real data — catches shadow columns, type breaks, and undocumented PII/sensitive fields. |
+| **DuckDB Sandbox + Safe MCP** | Query via read-only DuckDB SQL or connect AI agents (Claude, Cursor, Antigravity) with **deterministic session pseudonymization** of PII & sensitive columns. |
+| **Local Web Portal (`norr ui`)** | Drop 1 file in the browser, see your Data Health Score instantly, and download clean CSV, quarantine, and a self-contained HTML Dossier. |
 
-> **Benchmark real local:** `3.007.526 linhas` (NYC Yellow Taxi Parquet, 49 MB) validadas + separadas em quarentena em **31,9 ms** usando Polars + DuckDB.
+> **Local benchmark:** `3,007,526 rows` (NYC Yellow Taxi Parquet, 49 MB) validated + split into quarantine in **31.9 ms** locally with Polars + DuckDB.
 
 ---
 
-## Instalação rápida
+## Quick install
 
 ```bash
-# Recomendado (via uv)
+# Recommended (via uv)
 uv tool install norr
 
-# Ou via pip
+# Or via pip
 pip install norr
 ```
 
 ---
 
-## Uso em 15 segundos
+## 15-second quickstart
 
-### 1. Portal Web local (arrastar e soltar)
+### 1. Local Web Portal (drag & drop)
 ```bash
 norr ui
 ```
-Abra `http://127.0.0.1:8000`, arraste qualquer CSV, Excel ou Parquet e receba o **Data Health Score**, downloads de quarentena e o Dossiê HTML na hora.
+Open `http://127.0.0.1:8000`, drop any CSV, Excel, or Parquet file, and get an instant **Data Health Score**, quarantine downloads, and executive HTML report.
 
-### 2. CLI (para terminal e CI/CD)
+### 2. CLI (terminal & CI/CD)
 ```bash
-# Inferir contrato YAML + detectar PII/LGPD e datas BR automaticamente
-norr init vendas_base.csv -o vendas.contract.yaml
+# Infer YAML contract + detect PII/sensitive fields and date formats
+norr init sales_base.csv -o sales.contract.yaml
 
-# Validar novo lote + separar quarentena + gerar dossiê HTML executivo
-norr check vendas_lote.csv \
-  -c vendas.contract.yaml \
+# Validate new batch + export quarantine + generate self-contained HTML report
+norr check sales_batch.csv \
+  -c sales.contract.yaml \
   --quarantine-dir out/ \
-  --html dossie.html
+  --html report.html
 
-# Comparar seu contrato declarado contra a realidade dos dados
-norr diff vendas_lote.csv -c seu_contrato.yaml
+# Compare your declared YAML contract against real data
+norr diff sales_batch.csv -c your_contract.yaml
 
-# Consultar com DuckDB (sandbox somente leitura + máscara LGPD ativa por padrão)
-norr ask vendas_base.csv "SELECT regiao, COUNT(*) AS pedidos, ROUND(SUM(valor_total), 2) AS total FROM data GROUP BY 1 ORDER BY 3 DESC"
+# Query locally with DuckDB (read-only sandbox + PII masking ON by default)
+norr ask sales_base.csv "SELECT region, COUNT(*) AS orders, ROUND(SUM(total_amount), 2) AS revenue FROM data GROUP BY 1 ORDER BY 3 DESC"
 ```
 
-### 3. Servidor MCP local para agentes de IA
+### 3. Local MCP Server for AI agents
 ```bash
-norr mcp dados.csv -c contrato.yaml
+norr mcp data.csv -c contract.yaml
 ```
-Expõe 4 tools governadas via JSON-RPC (`stdio`): `get_contract`, `diff_contract`, `validate_file` e `query_duckdb` — sempre em sandbox DuckDB sem acesso externo a disco/rede e com pseudonimização LGPD preservando `GROUP BY` e `COUNT(DISTINCT)`.
+Exposes 4 governed JSON-RPC tools over `stdio`: `get_contract`, `diff_contract`, `validate_file`, and `query_duckdb` — locked inside a read-only DuckDB sandbox (`enable_external_access = false`) with deterministic PII pseudonymization that preserves `GROUP BY` and `COUNT(DISTINCT)`.
 
 ---
 
-## Desenvolvimento local
+## Local development
 
 ```bash
 git clone https://github.com/eduardo2s/norr.git
@@ -99,6 +103,6 @@ uv run pytest -v
 
 ---
 
-## Licença
+## License
 
-Distribuído sob a licença **MIT**. Veja [LICENSE](LICENSE).
+Released under the **MIT License**. See [LICENSE](LICENSE).
