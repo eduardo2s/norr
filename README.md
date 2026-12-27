@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/norr-demo.gif" alt="Norr demo: check, diff, and local Web Portal" width="860" />
+  <img src="assets/norr-demo-en.gif" alt="Norr demo: ODCS v3 check, contract diff, and local Web Portal" width="860" />
 </p>
 
 ---
