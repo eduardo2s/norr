@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import glob
 import io
 import ipaddress
 import json
@@ -270,10 +271,26 @@ def load_dataframe(
     sheet_name: str | None = None,
     normalize_br: bool = True,
 ) -> pl.DataFrame:
-    """Carrega um arquivo local ou URL pública (CSV, Parquet, JSON, NDJSON ou Excel) em Polars."""
+    """Carrega um arquivo local, glob Parquet/CSV (ex: 'dados/*.parquet') ou URL pública em Polars."""
     path_str = str(path).strip()
     if path_str.startswith(("http://", "https://")):
         return load_dataframe_from_url(path_str, normalize_br=normalize_br)
+
+    # Suporte a globs particionados (ex: dados/vendas/*.parquet ou dados/*.csv)
+    if any(ch in path_str for ch in ("*", "?", "[")):
+        lower_glob = path_str.lower()
+        if lower_glob.endswith((".parquet", ".pq")):
+            return pl.scan_parquet(path_str).collect()
+        if lower_glob.endswith(".csv"):
+            matched = sorted(glob.glob(path_str))
+            sep = ","
+            if matched:
+                with open(matched[0], "rb") as fh:
+                    sample_text = fh.read(16_384).decode("utf-8", errors="ignore")
+                sep = _detect_separator(sample_text)
+            df = pl.scan_csv(path_str, separator=sep, infer_schema_length=10_000, truncate_ragged_lines=True).collect()
+            return _normalize_br_decimals(df) if normalize_br else df
+        raise ValueError("Globs suportados apenas para arquivos .parquet e .csv.")
 
     file_path = Path(path_str)
     if not file_path.exists():
@@ -285,6 +302,11 @@ def load_dataframe(
     if ext in {".parquet", ".pq"}:
         return pl.read_parquet(file_path)
     if ext == ".json":
+        # Sniff rápido dos primeiros 4 KB para detectar NDJSON sem carregar gigabytes em RAM
+        with open(file_path, "rb") as fh:
+            head_lines = [ln.strip() for ln in fh.read(4096).splitlines() if ln.strip()]
+        if len(head_lines) >= 2 and head_lines[0].startswith(b"{") and head_lines[0].endswith(b"}") and head_lines[1].startswith(b"{"):
+            return pl.read_ndjson(file_path)
         try:
             return _read_json_resilient(file_path.read_bytes())
         except Exception:

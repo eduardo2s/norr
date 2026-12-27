@@ -9,9 +9,11 @@ import time
 from copy import deepcopy
 from typing import Any
 
+import duckdb
 import polars as pl
 
 from norr.core.contract import is_primary_key_name, map_polars_dtype
+from norr.core.engine import FORBIDDEN_SQL_RE, _strip_sql_literals
 
 _SESSION_SALT = secrets.token_bytes(32)
 _BR_DEC_PATTERN = r"^-?\d{1,3}(\.\d{3})*,\d+$|^-?\d+,\d+$"
@@ -88,6 +90,24 @@ def _cast_numeric_string_expr(col_name: str, expected_type: str) -> pl.Expr:
         .otherwise(stripped)
     )
     return normalized.cast(pl.Float64, strict=False)
+
+
+def _eval_cross_column_mask(df: pl.DataFrame, expr: str) -> pl.Series:
+    """Avalia uma expressão booleana cross-column (ex: 'total >= 0' ou '\"End\" >= \"Start\"') em DuckDB sandbox.
+    Retorna máscara booleana onde True = linha VIOLOU a regra."""
+    cleaned = expr.strip().rstrip(";").strip()
+    if FORBIDDEN_SQL_RE.search(_strip_sql_literals(cleaned)):
+        raise ValueError(f"Expressão não permitida em regra cross-column: {expr}")
+
+    con = duckdb.connect(database=":memory:")
+    try:
+        con.register("data", df.to_arrow())
+        con.execute("SET enable_external_access = false")
+        con.execute("SET lock_configuration = true")
+        res = con.sql(f"SELECT COALESCE(NOT ({cleaned}), false) AS __violated FROM data").pl()
+        return res["__violated"]
+    finally:
+        con.close()
 
 
 def _date_invalid_expr(col_name: str, date_format: str) -> pl.Expr:
@@ -260,43 +280,50 @@ def validate_dataframe(
             else:
                 checks_passed += 1
 
-        if type_ok and expected_type in {"integer", "float"} and series.dtype.is_numeric():
-            clean_num = series.filter(~series.is_nan()) if series.dtype.is_float() else series
-            if "min" in spec:
-                checks_total += 1
-                min_limit = spec["min"]
-                bad_min = clean_num.filter(clean_num < min_limit)
-                if bad_min.len() > 0:
-                    violations.append(
-                        {
-                            "column": col_name,
-                            "rule": "min",
-                            "severity": "error",
-                            "message": f"{bad_min.len()} linhas abaixo do mínimo permitido ({min_limit})",
-                            "failed_rows": bad_min.len(),
-                            "samples": _safe_samples(bad_min.head(5).to_list(), spec),
-                        }
-                    )
-                else:
-                    checks_passed += 1
+        if expected_type in {"integer", "float"} and ("min" in spec or "max" in spec):
+            if series.dtype.is_numeric():
+                clean_num = series.filter(~series.is_nan()) if series.dtype.is_float() else series
+            elif actual_type == "string":
+                clean_num = df.select(_cast_numeric_string_expr(col_name, expected_type)).to_series().drop_nulls()
+            else:
+                clean_num = None
 
-            if "max" in spec:
-                checks_total += 1
-                max_limit = spec["max"]
-                bad_max = clean_num.filter(clean_num > max_limit)
-                if bad_max.len() > 0:
-                    violations.append(
-                        {
-                            "column": col_name,
-                            "rule": "max",
-                            "severity": "warning",
-                            "message": f"{bad_max.len()} linhas acima do teto esperado ({max_limit})",
-                            "failed_rows": bad_max.len(),
-                            "samples": _safe_samples(bad_max.head(5).to_list(), spec),
-                        }
-                    )
-                else:
-                    checks_passed += 1
+            if clean_num is not None:
+                if "min" in spec:
+                    checks_total += 1
+                    min_limit = spec["min"]
+                    bad_min = clean_num.filter(clean_num < min_limit)
+                    if bad_min.len() > 0:
+                        violations.append(
+                            {
+                                "column": col_name,
+                                "rule": "min",
+                                "severity": "error",
+                                "message": f"{bad_min.len()} linhas abaixo do mínimo permitido ({min_limit})",
+                                "failed_rows": bad_min.len(),
+                                "samples": _safe_samples(bad_min.head(5).to_list(), spec),
+                            }
+                        )
+                    else:
+                        checks_passed += 1
+
+                if "max" in spec:
+                    checks_total += 1
+                    max_limit = spec["max"]
+                    bad_max = clean_num.filter(clean_num > max_limit)
+                    if bad_max.len() > 0:
+                        violations.append(
+                            {
+                                "column": col_name,
+                                "rule": "max",
+                                "severity": "warning",
+                                "message": f"{bad_max.len()} linhas acima do teto esperado ({max_limit})",
+                                "failed_rows": bad_max.len(),
+                                "samples": _safe_samples(bad_max.head(5).to_list(), spec),
+                            }
+                        )
+                    else:
+                        checks_passed += 1
 
         # Datas reais (calendário) ou regex customizada
         if spec.get("date_format") and actual_type == "string":
@@ -358,6 +385,42 @@ def validate_dataframe(
             else:
                 checks_passed += 1
 
+    # Regras declarativas cross-column (ex: "Discharge Date" >= "Date of Admission")
+    for idx, rule_spec in enumerate(contract.get("rules", [])):
+        if not isinstance(rule_spec, dict) or not rule_spec.get("expr"):
+            continue
+        checks_total += 1
+        rule_name = str(rule_spec.get("name") or f"rule_{idx + 1}")
+        rule_expr = str(rule_spec["expr"])
+        rule_sev = str(rule_spec.get("severity") or "error")
+        try:
+            violated_mask = _eval_cross_column_mask(df, rule_expr)
+            failed_count = int(violated_mask.sum())
+            if failed_count > 0:
+                violations.append(
+                    {
+                        "column": rule_name,
+                        "rule": "cross_column",
+                        "severity": rule_sev,
+                        "message": f"Regra '{rule_expr}' violada em {failed_count} linhas",
+                        "failed_rows": failed_count,
+                        "samples": [],
+                    }
+                )
+            else:
+                checks_passed += 1
+        except Exception as exc:
+            violations.append(
+                {
+                    "column": rule_name,
+                    "rule": "cross_column",
+                    "severity": "error",
+                    "message": f"Erro ao avaliar regra '{rule_expr}': {exc}",
+                    "failed_rows": row_count,
+                    "samples": [],
+                }
+            )
+
     elapsed_ms = round((time.perf_counter() - started) * 1000, 2)
     has_errors = any(v["severity"] == "error" for v in violations)
 
@@ -372,8 +435,8 @@ def validate_dataframe(
     null_errors = sum(1 for v in violations if v["rule"] == "nullability")
     completeness_pts = max(0, 25 - null_errors * 8)
 
-    rule_errors = sum(1 for v in violations if v["rule"] in {"unique", "min", "allowed_values", "regex", "date_format"})
-    rule_warns = sum(1 for v in violations if v["rule"] == "max")
+    rule_errors = sum(1 for v in violations if v["severity"] == "error" and v["rule"] in {"unique", "min", "allowed_values", "regex", "date_format", "cross_column"})
+    rule_warns = sum(1 for v in violations if v["severity"] == "warning" and v["rule"] in {"max", "min", "cross_column"})
     rules_pts = max(0, 25 - rule_errors * 6 - rule_warns * 2)
 
     pii_cols = [c["name"] for c in schema_specs if c.get("pii") or c.get("lgpd_sensitive")]
@@ -391,6 +454,7 @@ def validate_dataframe(
     raw_score = schema_pts + completeness_pts + rules_pts + lgpd_pts
 
     # Ponderação volumétrica: evita Grade A/B quando grande parte das linhas falhou
+    reject_ratio = 0.0
     if row_count > 0:
         max_failed = max((int(v.get("failed_rows", 0)) for v in violations if v["severity"] == "error"), default=0)
         eff_rejected = max(quarantine_rows or 0, max_failed)
@@ -400,6 +464,8 @@ def validate_dataframe(
         total_score = min(raw_score, volume_cap)
     else:
         total_score = raw_score
+
+    volume_penalty = max(0, raw_score - total_score)
 
     if total_score >= 90:
         grade = "A"
@@ -416,6 +482,9 @@ def validate_dataframe(
         "status": "failed" if has_errors else "passed",
         "score": {
             "total": total_score,
+            "raw_total": raw_score,
+            "volume_penalty": volume_penalty,
+            "reject_ratio": round(reject_ratio, 4),
             "grade": grade,
             "pillars": {
                 "schema": schema_pts,
@@ -513,14 +582,23 @@ def quarantine_dataframe(
             else:
                 reason_exprs.append(pl.lit(f"{col_name}: tipo incompatível ({actual_type} != {expected_type})"))
 
-        if type_ok and expected_type in {"integer", "float"} and series.dtype.is_numeric() and "min" in spec:
+        if expected_type in {"integer", "float"} and "min" in spec:
             min_limit = spec["min"]
-            min_cond = (pl.col(col_name) < min_limit) & ~pl.col(col_name).is_nan() if series.dtype.is_float() else (pl.col(col_name) < min_limit)
-            reason_exprs.append(
-                pl.when(min_cond)
-                .then(pl.lit(f"{col_name}: abaixo do mínimo ({min_limit})"))
-                .otherwise(pl.lit(None))
-            )
+            if series.dtype.is_numeric():
+                min_cond = (pl.col(col_name) < min_limit) & ~pl.col(col_name).is_nan() if series.dtype.is_float() else (pl.col(col_name) < min_limit)
+                reason_exprs.append(
+                    pl.when(min_cond)
+                    .then(pl.lit(f"{col_name}: abaixo do mínimo ({min_limit})"))
+                    .otherwise(pl.lit(None))
+                )
+            elif actual_type == "string":
+                cast_expr = _cast_numeric_string_expr(col_name, expected_type)
+                min_cond = cast_expr.is_not_null() & (cast_expr < min_limit)
+                reason_exprs.append(
+                    pl.when(min_cond)
+                    .then(pl.lit(f"{col_name}: abaixo do mínimo ({min_limit})"))
+                    .otherwise(pl.lit(None))
+                )
 
         if spec.get("date_format") and actual_type == "string":
             reason_exprs.append(
@@ -545,6 +623,23 @@ def quarantine_dataframe(
                 .then(pl.lit(f"{col_name}: fora do domínio permitido"))
                 .otherwise(pl.lit(None))
             )
+
+    # Regras cross-column com severidade error também enviam linhas violadas para quarentena
+    for idx, rule_spec in enumerate(contract.get("rules", [])):
+        if not isinstance(rule_spec, dict) or not rule_spec.get("expr"):
+            continue
+        if str(rule_spec.get("severity", "error")) != "error":
+            continue
+        rule_name = str(rule_spec.get("name") or f"rule_{idx + 1}")
+        try:
+            violated_mask = _eval_cross_column_mask(df, str(rule_spec["expr"]))
+            reason_exprs.append(
+                pl.when(pl.Series(values=violated_mask))
+                .then(pl.lit(f"{rule_name}: regra cross-column violada"))
+                .otherwise(pl.lit(None))
+            )
+        except Exception:
+            reason_exprs.append(pl.lit(f"{rule_name}: erro na regra cross-column"))
 
     if not reason_exprs:
         return df, df.head(0).with_columns(pl.lit("").alias(reason_col_name))
@@ -590,10 +685,21 @@ def audit_single_file(
             spec["nullable"] = False
             spec["max_null_ratio"] = 0.0
 
-        # Métricas financeiras/duração não deveriam ser negativas
+        # Em profiling de 1 arquivo (sem contrato formal), valores negativos em métricas financeiras
+        # viram sugestão/aviso (podem ser estornos legítimos!) em vez de bloquear linhas na quarentena
         if spec.get("type") in {"integer", "float"} and any(t in lname for t in non_neg_tokens):
-            spec["min"] = 0
+            if col_name in df.columns and (df[col_name].min() or 0) < 0:
+                strict_contract.setdefault("rules", []).append(
+                    {
+                        "name": f"{col_name}_negativo",
+                        "expr": f'"{col_name}" >= 0',
+                        "severity": "warning",
+                    }
+                )
+            else:
+                spec["min"] = 0
 
     valid_df, q_df = quarantine_dataframe(df, strict_contract)
     report = validate_dataframe(df, strict_contract, mask_pii_samples=True, quarantine_rows=q_df.height)
+    report["mode"] = "profiling"
     return report, valid_df, q_df

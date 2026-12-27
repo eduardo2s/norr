@@ -141,6 +141,7 @@ def test_behavior_5_single_file_upload_returns_immediate_score_and_quarantine() 
     assert resp.status_code == 200
     payload = resp.json()
     assert payload["report"]["score"]["total"] < 100
-    assert payload["quarantine"]["quarantine_rows"] >= 2
+    assert payload["quarantine"]["quarantine_rows"] >= 1
+    assert any(v["severity"] == "warning" for v in payload["report"]["violations"])
     assert client.get("/api/quarantine/errors.csv").status_code == 200
     assert client.get("/api/report.html?inline=1").status_code == 200

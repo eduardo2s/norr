@@ -15,6 +15,7 @@
 
 <p align="center">
   <a href="https://pypi.org/project/norr/"><img src="https://img.shields.io/pypi/v/norr?color=0369a1&label=PyPI" alt="PyPI version" /></a>
+  <img src="https://img.shields.io/badge/ODCS-v3.0.2-0284c7" alt="ODCS v3.0.2" />
   <img src="https://img.shields.io/badge/python-3.11%2B-0f172a" alt="Python 3.11+" />
   <img src="https://img.shields.io/badge/engine-Polars%20%2B%20DuckDB-16a34a" alt="Polars + DuckDB" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-475569" alt="License MIT" /></a>
@@ -34,14 +35,15 @@ O **Norr** roda **100% offline na sua máquina** (sem nuvem, sem telemetria, sem
 
 | Recurso | O que resolve na prática |
 | :--- | :--- |
-| **Nota de Saúde (0–100)** | Pontuação transparente em 4 pilares (*Schema*, *Completude*, *Regras de Negócio* e *LGPD / PII*). |
-| **Leitor "Caos BR" + Multi-formato** | Detecta automaticamente `;`, `latin-1`/`cp1252`, decimais com vírgula (`1.250,90`), datas BR (`dd/mm/yyyy`), Excel, Parquet, JSON e URLs públicas. |
-| **Quarentena Instantânea** | Separa automaticamente `validos.csv` (pronto para uso) e `quarentena_erros.csv` (com coluna `_motivo_erro` explicando cada linha rejeitada). |
-| **Diff de Contrato (`norr diff`)** | Compara o contrato YAML que você já documentou contra a realidade dos dados — pega *shadow columns*, quebras de tipo e riscos LGPD esquecidos. |
-| **DuckDB Sandbox + MCP LGPD** | Consulte os dados em SQL ou via agentes de IA (Claude, Cursor, Antigravity) com **pseudonimização determinística** de CPF, CNPJ, e-mail, telefone e dados sensíveis (`cid`/`diagnostico`). |
-| **Portal Web Local (`norr ui`)** | Arraste 1 arquivo no navegador, veja a Nota de Saúde na hora e baixe CSV Limpo, Quarentena e Dossiê Executivo em HTML. |
+| **Padrão Aberto ODCS v3.0.2** | Importação e exportação bidirecional no Open Data Contract Standard (`--format odcs`, `norr export-odcs`) — zero lock-in. |
+| **Nota de Saúde (0–100)** | Score volumétrico em 4 pilares (*Schema*, *Completude*, *Regras de Negócio* e *LGPD / PII*), separando *Modo Profiling* de *Contrato Formal*. |
+| **Leitor "Caos BR" + Multi-formato** | Detecta `;`, `latin-1`/`cp1252`, decimais BR (`1.250,90`), datas `dd/mm/yyyy` e timestamps ISO, sentinelas (`ERROR`/`UNKNOWN`), NDJSON, Excel multi-aba, globs Parquet e URLs. |
+| **Quarentena + Regras Cross-Column** | Separa `validos.csv` e `quarentena_erros.csv`, aplicando regras declarativas entre colunas (ex.: `data_alta >= data_internacao`). |
+| **Diff de Contrato & CI/CD JSON** | `norr diff` e `norr check --format json` com exit codes padronizados para GitHub Actions e pipelines. |
+| **DuckDB Sandbox + MCP Bilíngue** | SQL DuckDB somente leitura + servidor MCP local com **pseudonimização determinística** de PII/LGPD (PT-BR + EN). |
+| **Portal Web Local (`norr ui`)** | Arraste 1 arquivo (até 100 MB) no navegador, veja a Nota de Saúde, exporte ODCS v3 e baixe CSV Limpo, Quarentena e Dossiê HTML. |
 
-> **Benchmark real local:** `3.007.526 linhas` (NYC Yellow Taxi Parquet, 49 MB) validadas + separadas em quarentena em **31,9 ms** usando Polars + DuckDB.
+> **Benchmarks reais (Kaggle/TLC):** **5.972.150 linhas** (NYC Yellow Taxi via glob Parquet) auditadas com ODCS v3.0.2 + regra cross-column em **108,7 ms** (engine) · **112.650 linhas** (Olist E-Commerce) validadas em **17,2 ms** com **0 falsos positivos** em FKs.
 
 ---
 
@@ -73,19 +75,22 @@ Abra `http://127.0.0.1:8000`, arraste qualquer CSV, Excel ou Parquet e receba a 
 
 ### 2. CLI (para terminal e CI/CD)
 ```bash
-# Inferir contrato YAML + detectar PII/LGPD e datas BR automaticamente
-norr init vendas_base.csv -o vendas.contract.yaml
+# Inferir contrato ODCS v3.0.2 (ou Norr nativo) + detectar PII/LGPD e timestamps automaticamente
+norr init vendas_base.csv --format odcs -o vendas.odcs.yaml
+
+# Validar globs Parquet ou CSV em CI/CD com saída JSON + exit code
+norr check "dados/yellow_2024_*.parquet" -c vendas.odcs.yaml --format json
 
 # Validar novo lote + separar quarentena + gerar dossiê HTML executivo
 norr check vendas_lote.csv \
-  -c vendas.contract.yaml \
+  -c vendas.odcs.yaml \
   --quarantine-dir out/ \
   --html dossie.html
 
-# Comparar seu contrato declarado contra a realidade dos dados
-norr diff vendas_lote.csv -c seu_contrato.yaml
+# Comparar seu contrato declarado (Norr ou ODCS) contra a realidade dos dados
+norr diff vendas_lote.csv -c seu_contrato.yaml --format json
 
-# Consultar com DuckDB (sandbox somente leitura + máscara LGPD ativa por padrão)
+# Consultar com DuckDB (a tabela SQL se chama 'data'; máscara LGPD ativa por padrão)
 norr ask vendas_base.csv "SELECT regiao, COUNT(*) AS pedidos, ROUND(SUM(valor_total), 2) AS total FROM data GROUP BY 1 ORDER BY 3 DESC"
 ```
 

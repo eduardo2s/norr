@@ -7,6 +7,7 @@ from norr.core.loader import (
     load_dataframe_bytes,
     load_dataframe_from_url,
 )
+from norr.core.odcs import from_odcs, is_odcs_contract, to_odcs
 from norr.core.report import render_html_report
 from norr.core.validator import audit_single_file, mask_pii_dataframe, quarantine_dataframe, validate_dataframe
 
@@ -16,7 +17,9 @@ __all__ = [
     "audit_single_file",
     "diff_contracts",
     "dump_contract_yaml",
+    "from_odcs",
     "infer_contract",
+    "is_odcs_contract",
     "list_excel_sheets",
     "load_contract_yaml",
     "load_dataframe",
@@ -27,5 +30,6 @@ __all__ = [
     "quarantine_dataframe",
     "render_html_report",
     "run_sql",
+    "to_odcs",
     "validate_dataframe",
 ]

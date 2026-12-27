@@ -249,7 +249,7 @@ def infer_contract(
         columns_spec.append(col_spec)
 
     return {
-        "apiVersion": "v0.3",
+        "apiVersion": "v0.4",
         "kind": "DataContract",
         "metadata": {
             "name": dataset_name,
@@ -267,10 +267,19 @@ def dump_contract_yaml(contract: dict[str, Any]) -> str:
     return yaml.safe_dump(contract, sort_keys=False, allow_unicode=True)
 
 
+from norr.core.odcs import from_odcs, is_odcs_contract
+
+
 def parse_contract_yaml(yaml_text: str) -> dict[str, Any]:
-    """Faz parse e validação estrutural de um contrato YAML a partir de string (sem acessar disco)."""
+    """Faz parse e validação estrutural de contratos YAML (Norr nativo ou ODCS v3.x)."""
     data = yaml.safe_load(yaml_text)
-    if not isinstance(data, dict) or not isinstance(data.get("schema"), list):
+    if not isinstance(data, dict):
+        raise ValueError("Contrato inválido: documento YAML deve ser um objeto.")
+
+    if is_odcs_contract(data):
+        data = from_odcs(data)
+
+    if not isinstance(data.get("schema"), list):
         raise ValueError("Contrato inválido: campo 'schema' deve ser uma lista de colunas.")
 
     for idx, item in enumerate(data["schema"]):

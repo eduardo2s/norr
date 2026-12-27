@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import webbrowser
 from pathlib import Path
 from typing import Optional
 
@@ -20,6 +22,7 @@ from norr.core import (
     mask_pii_dataframe,
     quarantine_dataframe,
     render_html_report,
+    to_odcs,
     validate_dataframe,
 )
 
@@ -33,18 +36,21 @@ console = Console()
 
 @app.command()
 def init(
-    source: str = typer.Argument(..., help="Arquivo local (CSV, Parquet, JSON, Excel) ou URL (ex: BrasilAPI)."),
+    source: str = typer.Argument(..., help="Arquivo local (CSV, Parquet, JSON, Excel), glob ou URL (ex: BrasilAPI)."),
     output: Optional[Path] = typer.Option(None, "-o", "--output", help="Caminho do YAML de contrato."),
     owner: str = typer.Option("data-team", "--owner", help="Time responsável pelo dataset."),
     sheet: Optional[str] = typer.Option(None, "--sheet", help="Nome da aba (para arquivos Excel)."),
+    fmt: str = typer.Option("norr", "--format", help="Formato de saída do contrato: 'norr' ou 'odcs' (ODCS v3.0.2)."),
 ) -> None:
-    """Infere um contrato de dados (schema + LGPD/PII) usando Polars."""
+    """Infere um contrato de dados (Norr nativo ou ODCS v3.0.2) usando Polars."""
     df = load_dataframe(source, sheet_name=sheet)
     stem = source.rstrip("/").split("/")[-1].split(".")[0] if source.startswith(("http://", "https://")) else Path(source).stem
     contract = infer_contract(df, dataset_name=stem, owner=owner)
-    yaml_text = dump_contract_yaml(contract)
+    out_obj = to_odcs(contract) if fmt.lower() == "odcs" else contract
+    yaml_text = dump_contract_yaml(out_obj)
 
-    out_path = output or Path(f"{stem}.contract.yaml")
+    default_name = f"{stem}.odcs.yaml" if fmt.lower() == "odcs" else f"{stem}.contract.yaml"
+    out_path = output or Path(default_name)
     out_path.write_text(yaml_text, encoding="utf-8")
 
     table = Table(title=f"Contrato inferido: {stem} ({df.height} linhas x {df.width} colunas)")
@@ -83,8 +89,9 @@ def check(
     goal: str = typer.Option("", "--goal", help="Objetivo de negócio (opcional) para o dossiê HTML."),
     sheet: Optional[str] = typer.Option(None, "--sheet", help="Nome da aba (para arquivos Excel)."),
     show_pii: bool = typer.Option(False, "--show-pii", help="Exibir amostras reais de colunas PII (padrão: mascarado)."),
+    fmt: str = typer.Option("table", "--format", help="Formato de saída no terminal: 'table' ou 'json' (CI/CD)."),
 ) -> None:
-    """Valida um lote contra o contrato, separa quarentena e gera dossiê HTML."""
+    """Valida um lote contra o contrato (Norr ou ODCS v3), separa quarentena e gera dossiê HTML."""
     df = load_dataframe(source, sheet_name=sheet)
     contract_data = load_contract_yaml(contract)
     valid_df, q_df = quarantine_dataframe(df, contract_data)
@@ -94,7 +101,30 @@ def check(
         mask_pii_samples=not show_pii,
         quarantine_rows=q_df.height,
     )
+    report["quarantine"] = {"valid_rows": valid_df.height, "quarantine_rows": q_df.height}
     summary = report["summary"]
+
+    if fmt.lower() == "json":
+        typer.echo(json.dumps(report, ensure_ascii=False, indent=2, default=str))
+        if quarantine_dir:
+            quarantine_dir.mkdir(parents=True, exist_ok=True)
+            valid_df.write_csv(quarantine_dir / "validos.csv")
+            q_df.write_csv(quarantine_dir / "quarentena_erros.csv")
+        if html_out:
+            html_out.write_text(
+                render_html_report(
+                    contract=contract_data,
+                    report=report,
+                    batch_name=Path(source).name,
+                    business_goal=goal,
+                    quarantine_count=q_df.height,
+                    valid_count=valid_df.height,
+                ),
+                encoding="utf-8",
+            )
+        if report["status"] == "failed":
+            raise typer.Exit(code=1)
+        return
 
     status_color = "green" if report["status"] == "passed" else "red"
     status_label = "APROVADO" if report["status"] == "passed" else "REPROVADO"
@@ -155,9 +185,10 @@ def check(
 
 @app.command()
 def diff(
-    source: str = typer.Argument(..., help="Arquivo local ou URL dos dados reais."),
-    contract: Path = typer.Option(..., "-c", "--contract", help="Contrato YAML trazido pelo usuário."),
+    source: str = typer.Argument(..., help="Arquivo local, glob ou URL dos dados reais."),
+    contract: Path = typer.Option(..., "-c", "--contract", help="Contrato YAML (Norr ou ODCS v3) trazido pelo usuário."),
     sheet: Optional[str] = typer.Option(None, "--sheet", help="Nome da aba (para arquivos Excel)."),
+    fmt: str = typer.Option("table", "--format", help="Formato de saída: 'table' ou 'json' (CI/CD)."),
 ) -> None:
     """Compara o contrato declarado pelo usuário contra o que o Norr infere dos dados reais."""
     df = load_dataframe(source, sheet_name=sheet)
@@ -165,6 +196,12 @@ def diff(
     inferred = infer_contract(df, dataset_name=Path(source).stem)
     result = diff_contracts(declared, inferred, df=df)
     s = result["summary"]
+
+    if fmt.lower() == "json":
+        typer.echo(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+        if s["breaking"] > 0 or s["lgpd_gaps"] > 0:
+            raise typer.Exit(code=1)
+        return
 
     color = "green" if result["in_sync"] else ("red" if s["breaking"] or s["lgpd_gaps"] else "yellow")
     status = "EM SINCRONIA" if result["in_sync"] else "DIVERGÊNCIAS ENCONTRADAS"
@@ -206,15 +243,21 @@ def diff(
             )
         console.print(table)
 
+    if s["breaking"] > 0 or s["lgpd_gaps"] > 0:
+        raise typer.Exit(code=1)
+
 
 @app.command()
 def ask(
     source: str = typer.Argument(..., help="Arquivo local ou URL para consultar."),
-    question: str = typer.Argument(..., help="Pergunta em linguagem natural ou SQL DuckDB."),
+    question: str = typer.Argument(
+        ...,
+        help="Pergunta em linguagem natural ou SQL DuckDB (a tabela se chama 'data', ex: 'SELECT * FROM data LIMIT 10').",
+    ),
     contract: Optional[Path] = typer.Option(None, "-c", "--contract", help="Contrato opcional para contexto/LGPD."),
     mask_pii: bool = typer.Option(True, "--mask-pii/--no-mask-pii", help="Mascarar colunas PII/LGPD automaticamente."),
 ) -> None:
-    """Consulta um dataset via DuckDB (SQL direto, LLM ou fallback local)."""
+    """Consulta um dataset via DuckDB (use a tabela 'data' em queries SQL, ex: SELECT COUNT(*) FROM data)."""
     df = load_dataframe(source)
     inferred = infer_contract(df, dataset_name="dataset")
     contract_data = load_contract_yaml(contract) if contract else inferred
@@ -251,13 +294,30 @@ def mcp(
     server.serve_stdio()
 
 
+@app.command(name="export-odcs")
+def export_odcs_cmd(
+    contract: Path = typer.Argument(..., help="Arquivo YAML de contrato Norr a exportar."),
+    output: Optional[Path] = typer.Option(None, "-o", "--output", help="Arquivo de saída ODCS v3.0.2."),
+) -> None:
+    """Converte e exporta um contrato Norr para o padrão aberto ODCS v3.0.2."""
+    parsed = load_contract_yaml(contract)
+    odcs_yaml = dump_contract_yaml(to_odcs(parsed))
+    out_path = output or contract.with_suffix(".odcs.yaml")
+    out_path.write_text(odcs_yaml, encoding="utf-8")
+    console.print(f"[bold green]Contrato ODCS v3.0.2 salvo em:[/bold green] {out_path}")
+
+
 @app.command()
 def ui(
     host: str = typer.Option("127.0.0.1", "--host", help="Host do servidor web local."),
     port: int = typer.Option(8000, "--port", help="Porta do portal web local."),
+    open_browser: bool = typer.Option(False, "--open/--no-open", help="Abrir o navegador automaticamente."),
 ) -> None:
     """Inicia o portal web local do Norr."""
     import uvicorn
 
-    console.print(f"[bold green]Portal web Norr rodando em:[/bold green] http://{host}:{port}")
+    url = f"http://{host}:{port}"
+    console.print(f"[bold green]Portal web Norr rodando em:[/bold green] {url}")
+    if open_browser:
+        webbrowser.open(url)
     uvicorn.run("norr.web.app:app", host=host, port=port, reload=False)

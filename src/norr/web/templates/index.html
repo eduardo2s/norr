@@ -446,7 +446,13 @@
     }
     .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
 
-    .hidden { display: none; }
+    .hidden { display: none !important; }
+    .badge-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .btn-muted { opacity: 0.45; pointer-events: none; }
+    .penalty-tag {
+      display: inline-block; margin-top: 4px; font-size: 0.74rem; font-weight: 700;
+      color: var(--err); background: var(--err-soft); padding: 2px 8px; border-radius: 999px;
+    }
 
     @media (max-width: 780px) {
       header { position: static; }
@@ -468,7 +474,7 @@
         <img src="/static/norr-icon.webp" alt="Logo Norr" width="36" height="36" />
         <h1>
           <span>Norr</span>
-          <span class="tag-local">100% Local · Polars + DuckDB</span>
+          <span class="tag-local">100% Local · Polars + DuckDB · v0.4</span>
         </h1>
       </div>
 
@@ -499,7 +505,7 @@
 
         <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Arraste um arquivo ou clique para selecionar">
           <strong>Arraste seu CSV, Excel ou Parquet aqui</strong>
-          <p class="muted">ou clique para escolher um arquivo do computador (até 50 MB)</p>
+          <p class="muted">ou clique para escolher um arquivo do computador (até 100 MB)</p>
           <input type="file" id="fileBase" class="sr-only" accept=".csv,.parquet,.pq,.json,.ndjson,.jsonl,.xlsx" />
           <button type="button" class="btn btn-primary" id="btnPickFile">Escolher arquivo</button>
         </div>
@@ -522,7 +528,10 @@
           <h2 id="resultTitle">Data Health Score</h2>
           <p class="muted" id="resultSubtitle">Auditoria instantânea concluída localmente.</p>
         </div>
-        <span id="checkBadge" class="pill hidden"></span>
+        <div class="badge-group">
+          <span id="modeBadge" class="pill pill-info hidden"></span>
+          <span id="checkBadge" class="pill hidden"></span>
+        </div>
       </div>
 
       <div id="scoreCanonical" class="score-canonical"></div>
@@ -531,7 +540,7 @@
       <div class="actions-bar">
         <div class="actions-group">
           <a class="btn btn-ok" href="/api/quarantine/valid.csv" download>↓ CSV Limpo</a>
-          <a class="btn btn-err" href="/api/quarantine/errors.csv" download>↓ Quarentena</a>
+          <a class="btn btn-err" id="btnDownloadQuarantine" href="/api/quarantine/errors.csv" download>↓ Quarentena</a>
         </div>
         <div class="actions-group">
           <a class="btn" href="/api/report.html" download>↓ Dossiê HTML</a>
@@ -577,12 +586,13 @@
         </div>
       </div>
 
-      <!-- Painel 3: Contrato & Diff YAML -->
+      <!-- Painel 3: Contrato & Diff YAML (suporta Norr + ODCS v3) -->
       <div id="panelContract" class="stack hidden" role="tabpanel">
         <div class="field-row">
-          <label for="fileContractYaml" style="font-weight:600;font-size:0.86rem;">Importar contrato YAML existente (Diff):</label>
+          <label for="fileContractYaml" style="font-weight:600;font-size:0.86rem;">Importar contrato YAML (Norr ou ODCS v3):</label>
           <input type="file" id="fileContractYaml" accept=".yaml,.yml" />
           <button type="button" class="btn" id="btnUploadContract">Importar &amp; Comparar</button>
+          <a class="btn btn-ghost" href="/api/contract/odcs.yaml" download>↓ Exportar ODCS v3</a>
         </div>
 
         <div id="contractDiffArea" class="stack hidden">
@@ -689,6 +699,20 @@
     </div>
   </dialog>
 
+  <dialog id="excelSheetDialog" aria-labelledby="excelSheetDialogTitle">
+    <div class="card-head" style="margin-bottom:10px;">
+      <h2 id="excelSheetDialogTitle">Selecionar aba do Excel (.xlsx)</h2>
+      <button type="button" class="btn" id="btnCloseExcelTop" aria-label="Fechar seletor de abas">Fechar</button>
+    </div>
+    <p class="muted" style="margin-bottom:12px;">Este arquivo Excel possui múltiplas abas. Escolha qual aba deseja auditar:</p>
+    <label class="sr-only" for="excelSheetSelect">Aba do Excel</label>
+    <select id="excelSheetSelect" style="width:100%;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--border-strong);font-size:0.9rem;background:var(--surface);color:var(--ink);"></select>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="btnCancelExcel">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="btnConfirmExcel">Auditar aba selecionada</button>
+    </div>
+  </dialog>
+
   <script>
     const $ = (id) => document.getElementById(id);
     let currentDatasetName = "";
@@ -771,7 +795,7 @@
       currentDatasetName = data.baseline_name || currentDatasetName;
       if (data.rows !== undefined) currentRows = data.rows;
 
-      $("compactFileName").textContent = `${currentDatasetName} · ${currentRows} linhas`;
+      $("compactFileName").textContent = `${currentDatasetName} · ${fmtInt(currentRows)} linhas`;
       $("yamlEditor").value = data.contract_yaml || "";
       if (data.business_goal !== undefined) $("goalInput").value = data.business_goal;
 
@@ -808,21 +832,49 @@
       }
     }
 
+    function fmtInt(n) {
+      return Number(n ?? 0).toLocaleString("pt-BR");
+    }
+
     function renderCanonicalScore(batchName, report, quarantine) {
       const s = report.summary;
       const sc = report.score;
       const p = sc.pillars;
       const passed = report.status === "passed";
+      const isProfiling = report.mode === "profiling";
+
+      const piiCount = Number(sc.pii_columns_detected || 0);
+      const piiLabel = piiCount === 1
+        ? "1 coluna PII/sensível monitorada"
+        : `${fmtInt(piiCount)} colunas PII/sensíveis monitoradas`;
 
       $("resultTitle").textContent = `Data Health Score · ${batchName}`;
-      $("resultSubtitle").textContent = `${s.rows} linhas auditadas em ${s.duration_ms} ms · ${sc.pii_columns_detected} colunas PII/sensíveis monitoradas`;
+      $("resultSubtitle").textContent = `${fmtInt(s.rows)} linhas auditadas em ${s.duration_ms} ms · ${piiLabel}`;
+
+      const modeBadge = $("modeBadge");
+      modeBadge.className = `pill ${isProfiling ? "pill-info" : "pill-warn"}`;
+      modeBadge.textContent = isProfiling ? "MODO PROFILING" : "CONTRATO FORMAL";
+      modeBadge.title = isProfiling
+        ? "Auditoria de 1 arquivo contra schema inferido: avisos não bloqueiam linhas até formalizar contrato."
+        : "Validação rigorosa contra contrato declarado.";
 
       const badge = $("checkBadge");
       badge.className = `pill ${passed ? "pill-ok" : "pill-err"}`;
       badge.textContent = passed ? "APROVADO" : "REPROVADO";
 
+      const qBtn = $("btnDownloadQuarantine");
+      const qCount = quarantine ? Number(quarantine.quarantine_rows || 0) : 0;
+      if (qBtn) {
+        qBtn.classList.toggle("btn-muted", qCount === 0);
+        qBtn.setAttribute("aria-disabled", String(qCount === 0));
+        qBtn.textContent = qCount > 0 ? `↓ Quarentena (${fmtInt(qCount)})` : "↓ Quarentena (0)";
+      }
+
       const ringColor = sc.total >= 80 ? "var(--ok-bar)" : (sc.total >= 60 ? "var(--warn-bar)" : "var(--err-bar)");
       const textTone = sc.total >= 80 ? "var(--ok)" : (sc.total >= 60 ? "var(--warn)" : "var(--err)");
+      const penaltyHtml = sc.volume_penalty > 0
+        ? `<div class="penalty-tag" title="Soma dos pilares (${escapeHtml(sc.raw_total)}) reduzida pelo teto volumétrico de linhas rejeitadas">−${escapeHtml(sc.volume_penalty)} pts · quarentena (${Math.round((sc.reject_ratio || 0) * 100)}%)</div>`
+        : "";
 
       const pbar = (label, pts) => {
         const pct = Math.round((pts / 25) * 100);
@@ -841,7 +893,11 @@
           </div>
           <div>
             <div class="score-headline" style="color:${textTone};">${escapeHtml(sc.total)} <span>/ 100</span></div>
-            <span class="muted" style="font-size:0.82rem;">Nota ${escapeHtml(sc.grade)}${quarantine ? ` · ${escapeHtml(quarantine.valid_rows)} limpas · ${escapeHtml(quarantine.quarantine_rows)} quarentena` : ""}</span>
+            <div class="muted" style="font-size:0.82rem;line-height:1.4;">
+              <div><strong>Nota ${escapeHtml(sc.grade)}</strong>${quarantine ? ` · ${escapeHtml(fmtInt(quarantine.valid_rows))} limpas` : ""}</div>
+              ${quarantine ? `<div style="white-space:nowrap;">${escapeHtml(fmtInt(quarantine.quarantine_rows))} em quarentena</div>` : ""}
+            </div>
+            ${penaltyHtml}
           </div>
         </div>
         <div class="pillars-grid">
@@ -857,7 +913,10 @@
       const tbody = $("violationRows");
       tbody.innerHTML = "";
       if (report.violations.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="4" style="color:var(--ok);font-weight:600;">Nenhuma violação encontrada. Arquivo 100% saudável.</td></tr>`;
+        const okMsg = isProfiling
+          ? "Baseline inferido sem corrupções estruturais — pronto para formalizar contrato e validar próximos lotes."
+          : "Nenhuma violação encontrada. Lote 100% aderente ao contrato.";
+        tbody.innerHTML = `<tr><td colspan="4" style="color:var(--ok);font-weight:600;">${okMsg}</td></tr>`;
       } else {
         const sorted = [...report.violations].sort((a, b) => (a.severity === "error" ? -1 : 1) - (b.severity === "error" ? -1 : 1));
         for (const v of sorted) {
@@ -912,10 +971,37 @@
       $("contractDiffArea").classList.remove("hidden");
     }
 
-    async function handleBaseFile(file) {
+    let pendingExcelFile = null;
+    const excelSheetDialog = $("excelSheetDialog");
+    $("btnCloseExcelTop").addEventListener("click", () => { pendingExcelFile = null; excelSheetDialog.close(); });
+    $("btnCancelExcel").addEventListener("click", () => { pendingExcelFile = null; excelSheetDialog.close(); });
+    $("btnConfirmExcel").addEventListener("click", () => {
+      const sheet = $("excelSheetSelect").value;
+      const f = pendingExcelFile;
+      pendingExcelFile = null;
+      excelSheetDialog.close();
+      if (f) handleBaseFile(f, sheet);
+    });
+
+    async function handleBaseFile(file, sheetName = null) {
       if (!file) return;
+      if (file.name.toLowerCase().endsWith(".xlsx") && !sheetName) {
+        const probe = new FormData();
+        probe.append("file", file);
+        try {
+          const info = await apiFetch("/api/excel-sheets", { method: "POST", body: probe }, $("btnPickFile"));
+          if (info.sheets && info.sheets.length > 1) {
+            pendingExcelFile = file;
+            const sel = $("excelSheetSelect");
+            sel.innerHTML = info.sheets.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+            excelSheetDialog.showModal();
+            return;
+          }
+        } catch {}
+      }
       const form = new FormData();
       form.append("file", file);
+      if (sheetName) form.append("sheet_name", sheetName);
       try {
         const data = await apiFetch("/api/init", { method: "POST", body: form }, $("btnPickFile"));
         document.querySelectorAll("[data-demo]").forEach((b) => b.setAttribute("aria-pressed", "false"));

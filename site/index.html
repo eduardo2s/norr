@@ -555,7 +555,7 @@
   <main class="wrap">
     <section class="hero">
       <div>
-        <span class="eyebrow" data-i18n="eyebrow">Dê norte aos seus dados · 100% Offline · Polars + DuckDB</span>
+        <span class="eyebrow" data-i18n="eyebrow">Dê norte aos seus dados · ODCS v3.0.2 · 100% Offline</span>
         <h1 data-i18n="h1">O ESLint + Lighthouse para seus arquivos de dados.</h1>
         <p class="lead" data-i18n="lead">
           Recebeu CSV ou Excel quebrado? Separe o que presta da quarentena, gere o dossiê de erros em segundos e mascare CPF, CNPJ, e-mail, telefone e dados sensíveis localmente — 100% offline.
@@ -682,12 +682,13 @@
           <span class="format-tag">latin-1 / cp1252</span>
           <span class="format-tag">1.250,90 · dd/mm/yyyy</span>
           <span class="format-tag">Excel (.xlsx)</span>
-          <span class="format-tag">Parquet / Arrow</span>
-          <span class="format-tag">JSON / APIs</span>
+          <span class="format-tag">ODCS v3.0.2</span>
+          <span class="format-tag">Parquet Globs</span>
+          <span class="format-tag">JSON / NDJSON</span>
         </div>
         <div class="speed-row">
-          <span class="speed-pill" data-i18n="speed_1">3M linhas Parquet em 31.9 ms</span>
-          <span class="speed-pill" data-i18n="speed_2">Zero nuvem</span>
+          <span class="speed-pill" data-i18n="speed_1">5.97M linhas Parquet em 108 ms</span>
+          <span class="speed-pill" data-i18n="speed_2">Olist 112k em 17 ms (0 FP)</span>
         </div>
       </article>
 
@@ -718,16 +719,16 @@
           <a href="mailto:contato@norr.dev?subject=Lista%20de%20espera%20-%20Norr%20Portal%20para%20Times" style="color:var(--accent); font-weight:600;">Entrar na lista de espera do piloto →</a>
         </p>
       </div>
-      <pre><code># 1. Inferir contrato + detectar PII/LGPD
-norr init datasus_sih_base.csv
+      <pre><code># 1. Inferir contrato ODCS v3.0.2 + detectar PII/LGPD
+norr init vendas_base.csv --format odcs -o vendas.odcs.yaml
 
-# 2. Validar lote + quarentena + dossiê HTML
-norr check lote.csv -c datasus.contract.yaml --quarantine-dir out/ --html dossie.html
+# 2. Validar globs Parquet ou CSV em CI/CD (JSON + exit code)
+norr check "dados/yellow_2024_*.parquet" -c vendas.odcs.yaml --format json
 
-# 3. Comparar seu contrato com a realidade
-norr diff lote.csv -c seu_contrato.yaml
+# 3. Quarentena + Dossiê HTML ou Diff contra contrato declarado
+norr check lote.csv -c vendas.odcs.yaml --quarantine-dir out/ --html dossie.html
 
-# 4. Abrir Portal Web local ou servidor MCP
+# 4. Abrir Portal Web local ou servidor MCP (LGPD ON)
 norr ui   # ou: norr mcp datasus_sih_base.csv</code></pre>
     </section>
   </main>
@@ -753,19 +754,19 @@ norr ui   # ou: norr mcp datasus_sih_base.csv</code></pre>
         nav_features: "Recursos",
         nav_bench: "Benchmark 3M",
         nav_mcp: "MCP LGPD",
-        eyebrow: "Dê norte aos seus dados · 100% Offline · Polars + DuckDB",
+        eyebrow: "Dê norte aos seus dados · ODCS v3.0.2 · 100% Offline",
         h1: "O ESLint + Lighthouse para seus arquivos de dados.",
         lead: "Recebeu CSV ou Excel quebrado? Separe o que presta da quarentena, gere o dossiê de erros em segundos e mascare CPF, CNPJ, e-mail, telefone e dados sensíveis localmente — 100% offline.",
         cta_primary: "Testar localmente →",
         cta_secondary: "Ver no GitHub",
-        trust: "Sem telemetria · Seus dados nunca saem da máquina · Licença MIT",
+        trust: "Sem telemetria · Padrão aberto ODCS v3.0.2 · Licença MIT",
         bento1_title: "Diff de Contrato (Declarado vs Realidade)",
         th_col: "Coluna",
         th_decl: "Declarado",
         th_real: "Real",
         bento2_title: "Feito para o Caos Real dos Arquivos",
-        speed_1: "3M linhas Parquet em 31.9 ms",
-        speed_2: "Zero nuvem",
+        speed_1: "5.97M linhas Parquet em 108 ms",
+        speed_2: "Olist 112k em 17 ms (0 FP)",
         bento3_title: "MCP Local com Proteção PII/LGPD",
         mcp_prompt: '<strong>Agente de IA:</strong> "Analise a amostra de registros por região"',
         mcp_pill1: "Pseudonimização determinística",
@@ -780,19 +781,19 @@ norr ui   # ou: norr mcp datasus_sih_base.csv</code></pre>
         nav_features: "Features",
         nav_bench: "3M Benchmark",
         nav_mcp: "Safe MCP",
-        eyebrow: "Give your data a true north · 100% Offline · Polars + DuckDB",
+        eyebrow: "Give your data a true north · ODCS v3.0.2 · 100% Offline",
         h1: "The ESLint + Lighthouse for your data files.",
         lead: "Got a messy CSV or Excel file? Split clean rows from quarantine, generate an executive error dossier in seconds, and mask PII & sensitive fields locally — 100% offline.",
         cta_primary: "Try locally →",
         cta_secondary: "View on GitHub",
-        trust: "Zero telemetry · Your data never leaves your machine · MIT License",
+        trust: "Zero telemetry · Open ODCS v3.0.2 standard · MIT License",
         bento1_title: "Contract Diff (Declared vs Reality)",
         th_col: "Column",
         th_decl: "Declared",
         th_real: "Actual",
         bento2_title: "Built for Messy Real-World Files",
-        speed_1: "3M Parquet rows in 31.9 ms",
-        speed_2: "Zero cloud",
+        speed_1: "5.97M Parquet rows in 108 ms",
+        speed_2: "Olist 112k in 17 ms (0 FP)",
         bento3_title: "PII-Safe Local MCP Server",
         mcp_prompt: '<strong>AI Agent:</strong> "Analyze sample records grouped by region"',
         mcp_pill1: "Deterministic pseudonymization",

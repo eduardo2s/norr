@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import logging
 import os
 import threading
@@ -13,7 +14,7 @@ import polars as pl
 import yaml
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.encoders import jsonable_encoder
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -26,6 +27,7 @@ from norr.core import (
     diff_contracts,
     dump_contract_yaml,
     infer_contract,
+    list_excel_sheets,
     load_dataframe,
     load_dataframe_bytes,
     load_dataframe_from_url,
@@ -33,6 +35,7 @@ from norr.core import (
     parse_contract_yaml,
     quarantine_dataframe,
     render_html_report,
+    to_odcs,
     validate_dataframe,
 )
 
@@ -74,6 +77,8 @@ STATE: dict[str, Any] = {
     "last_report": None,
     "valid_df": None,
     "quarantine_df": None,
+    "safe_baseline_df": None,
+    "safe_batch_df": None,
 }
 
 DEMO_PRESETS: dict[str, dict[str, str]] = {
@@ -246,16 +251,45 @@ def load_demo(preset: str = "datasus") -> JSONResponse:
     )
 
 
+@app.post("/api/excel-sheets")
+async def api_excel_sheets(file: UploadFile = File(...)) -> JSONResponse:
+    """Lista os nomes das abas de um arquivo Excel (.xlsx) antes de carregar."""
+    content, filename = await _read_upload_limited(file)
+    if Path(filename).suffix.lower() != ".xlsx":
+        raise HTTPException(status_code=400, detail="Envie um arquivo .xlsx para listar abas.")
+    try:
+        sheets = list_excel_sheets(content)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Não foi possível ler abas do Excel: {exc}") from exc
+    return JSONResponse({"filename": filename, "sheets": sheets})
+
+
+@app.get("/api/contract/odcs.yaml")
+def download_odcs_contract() -> Response:
+    """Exporta o contrato ativo no padrão aberto ODCS v3.0.2."""
+    with STATE_LOCK:
+        contract = STATE["contract"]
+    if contract is None:
+        raise HTTPException(status_code=404, detail="Carregue um dataset/contrato primeiro.")
+    odcs_yaml = dump_contract_yaml(to_odcs(contract))
+    return Response(
+        content=odcs_yaml,
+        media_type="text/yaml; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="norr_contract_odcs.yaml"'},
+    )
+
+
 @app.post("/api/init")
 async def api_init(
     file: UploadFile = File(...),
     owner: str = Form("data-team"),
     business_goal: str = Form(""),
+    sheet_name: str | None = Form(None),
 ) -> JSONResponse:
-    """Recebe arquivo local (CSV Caos BR, Parquet, JSON ou Excel) e infere o contrato."""
+    """Recebe arquivo local (CSV Caos BR, Parquet, JSON/NDJSON ou Excel) e infere o contrato."""
     content, filename = await _read_upload_limited(file)
     try:
-        df = load_dataframe_bytes(content, filename)
+        df = load_dataframe_bytes(content, filename, sheet_name=sheet_name or None)
         contract = infer_contract(df, dataset_name=Path(filename).stem, owner=owner)
         contract_yaml = dump_contract_yaml(contract)
         single_report, valid_df, quarantine_df = audit_single_file(df, contract)
@@ -277,6 +311,8 @@ async def api_init(
                 "last_report": single_report,
                 "valid_df": valid_df,
                 "quarantine_df": quarantine_df,
+                "safe_baseline_df": None,
+                "safe_batch_df": None,
             }
         )
 
@@ -461,28 +497,32 @@ async def api_check(file: UploadFile = File(...)) -> JSONResponse:
 
 
 @app.get("/api/quarantine/valid.csv")
-def download_valid_csv() -> Response:
+def download_valid_csv() -> StreamingResponse:
     with STATE_LOCK:
         valid_df = STATE["valid_df"]
     if valid_df is None:
         raise HTTPException(status_code=404, detail="Valide um lote primeiro para baixar linhas limpas.")
-    csv_data = _sanitize_csv_formulas(valid_df).write_csv()
-    return Response(
-        content=csv_data,
+    buf = io.BytesIO()
+    _sanitize_csv_formulas(valid_df).write_csv(buf)
+    buf.seek(0)
+    return StreamingResponse(
+        buf,
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="norr_validos.csv"'},
     )
 
 
 @app.get("/api/quarantine/errors.csv")
-def download_errors_csv() -> Response:
+def download_errors_csv() -> StreamingResponse:
     with STATE_LOCK:
         quarantine_df = STATE["quarantine_df"]
     if quarantine_df is None:
         raise HTTPException(status_code=404, detail="Valide um lote primeiro para baixar a quarentena.")
-    csv_data = _sanitize_csv_formulas(quarantine_df).write_csv()
-    return Response(
-        content=csv_data,
+    buf = io.BytesIO()
+    _sanitize_csv_formulas(quarantine_df).write_csv(buf)
+    buf.seek(0)
+    return StreamingResponse(
+        buf,
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="norr_quarentena_erros.csv"'},
     )
@@ -517,16 +557,26 @@ def download_html_report(inline: bool = Query(False)) -> Response:
 
 @app.post("/api/ask")
 def api_ask(payload: AskRequest) -> JSONResponse:
-    """Executa pergunta ou SQL DuckDB sandbox com pseudonimização LGPD opcional."""
+    """Executa pergunta ou SQL DuckDB sandbox com cache de safe_df (pseudonimização LGPD)."""
     with STATE_LOCK:
-        df = STATE["last_batch_df"] if payload.target == "batch" and STATE["last_batch_df"] is not None else STATE["baseline_df"]
+        use_batch = payload.target == "batch" and STATE["last_batch_df"] is not None
+        df = STATE["last_batch_df"] if use_batch else STATE["baseline_df"]
         contract = STATE["contract"]
         inferred = STATE["inferred_contract"]
+        cache_key = "safe_batch_df" if use_batch else "safe_baseline_df"
+        cached_safe = STATE.get(cache_key)
 
     if df is None:
         raise HTTPException(status_code=400, detail="Carregue um dataset primeiro.")
 
-    query_df = mask_pii_dataframe(df, contract, extra_contract=inferred) if payload.mask_pii else df
+    if payload.mask_pii:
+        if cached_safe is None:
+            cached_safe = mask_pii_dataframe(df, contract, extra_contract=inferred)
+            with STATE_LOCK:
+                STATE[cache_key] = cached_safe
+        query_df = cached_safe
+    else:
+        query_df = df
 
     try:
         result = ask_dataset(query_df, payload.question, contract=contract)
