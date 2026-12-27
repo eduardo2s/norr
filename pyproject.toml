@@ -35,6 +35,11 @@ dev = [
     "httpx>=0.28.0",
 ]
 
+[project.urls]
+Homepage = "https://eduardo2s.github.io/norr/"
+Repository = "https://github.com/eduardo2s/norr"
+Issues = "https://github.com/eduardo2s/norr/issues"
+
 [project.scripts]
 norr = "norr.cli:app"
 

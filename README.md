@@ -86,7 +86,7 @@ Expõe 4 tools governadas via JSON-RPC (`stdio`): `get_contract`, `diff_contract
 ## Desenvolvimento local
 
 ```bash
-git clone https://github.com/<seu-usuario>/norr.git
+git clone https://github.com/eduardo2s/norr.git
 cd norr
 uv sync --python 3.12 --extra dev
 uv run python examples/fetch_public_demos.py
