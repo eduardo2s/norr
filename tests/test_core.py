@@ -6,7 +6,6 @@ import polars as pl
 from fastapi.testclient import TestClient
 
 from norr.core import (
-    ask_dataset,
     diff_contracts,
     dump_contract_yaml,
     infer_contract,

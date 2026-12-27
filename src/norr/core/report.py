@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import html
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 
@@ -20,7 +20,7 @@ def render_html_report(
     meta = contract.get("metadata", {})
     dataset_name = html.escape(str(meta.get("name", "dataset")))
     owner = html.escape(str(meta.get("owner", "data-team")))
-    generated_at = datetime.now(timezone.utc).strftime("%d/%m/%Y %H:%M UTC")
+    generated_at = datetime.now(UTC).strftime("%d/%m/%Y %H:%M UTC")
     goal_text = html.escape(business_goal.strip()) if business_goal.strip() else (
         "Garantir integridade de schema, qualidade de dados e conformidade LGPD antes do consumo analítico."
     )
@@ -105,7 +105,7 @@ def render_html_report(
             tone = "#166534" if tot >= 80 else ("#92400e" if tot >= 60 else "#991b1b")
 
             def _pbar(label: str, pts: int) -> str:
-                pct = int(round((pts / 25) * 100))
+                pct = round((pts / 25) * 100)
                 col = "#16a34a" if pts >= 22 else ("#d97706" if pts >= 15 else "#dc2626")
                 return (
                     f"<div style='min-width:140px;flex:1 1 140px;'>"

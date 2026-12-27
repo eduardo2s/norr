@@ -24,9 +24,7 @@ def _types_compatible(expected: str, actual: str) -> bool:
         return True
     if expected == actual:
         return True
-    if expected == "float" and actual == "integer":
-        return True
-    return False
+    return bool(expected == "float" and actual == "integer")
 
 
 def _pseudonymize_value(val: Any, kind: str) -> str | None:
@@ -127,6 +125,8 @@ def validate_dataframe(
     contract: dict[str, Any],
     mask_pii_samples: bool = True,
     quarantine_rows: int | None = None,
+    cross_column_cache: dict[str, pl.Series] | None = None,
+    dataset_label: str | None = None,
 ) -> dict[str, Any]:
     """Valida um Polars DataFrame contra um contrato com score ponderado e amostras PII mascaradas por padrão."""
     started = time.perf_counter()
@@ -365,7 +365,7 @@ def validate_dataframe(
 
         if "allowed_values" in spec:
             checks_total += 1
-            allowed = set(str(v) for v in spec["allowed_values"])
+            allowed = {str(v) for v in spec["allowed_values"]}
             str_series = series.drop_nulls().cast(pl.String)
             bad_vals = str_series.filter(~str_series.is_in(list(allowed)))
             if bad_vals.len() > 0:
@@ -394,9 +394,16 @@ def validate_dataframe(
         rule_expr = str(rule_spec["expr"])
         rule_sev = str(rule_spec.get("severity") or "error")
         try:
-            violated_mask = _eval_cross_column_mask(df, rule_expr)
+            if cross_column_cache is not None and rule_expr in cross_column_cache:
+                violated_mask = cross_column_cache[rule_expr]
+            else:
+                violated_mask = _eval_cross_column_mask(df, rule_expr)
+                if cross_column_cache is not None:
+                    cross_column_cache[rule_expr] = violated_mask
             failed_count = int(violated_mask.sum())
             if failed_count > 0:
+                bad_rows_idx = violated_mask.arg_true().head(5).to_list()
+                row_samples = [f"row #{r + 1}" for r in bad_rows_idx]
                 violations.append(
                     {
                         "column": rule_name,
@@ -404,7 +411,7 @@ def validate_dataframe(
                         "severity": rule_sev,
                         "message": f"Regra '{rule_expr}' violada em {failed_count} linhas",
                         "failed_rows": failed_count,
-                        "samples": [],
+                        "samples": row_samples,
                     }
                 )
             else:
@@ -460,7 +467,7 @@ def validate_dataframe(
         eff_rejected = max(quarantine_rows or 0, max_failed)
         reject_ratio = min(1.0, eff_rejected / row_count)
         # Se >50% das linhas foram rejeitadas, teto proporcional (ex: 100% rejeitadas -> máx 35/100)
-        volume_cap = int(round(100 - (reject_ratio * 65)))
+        volume_cap = round(100 - (reject_ratio * 65))
         total_score = min(raw_score, volume_cap)
     else:
         total_score = raw_score
@@ -495,7 +502,7 @@ def validate_dataframe(
             "pii_columns_detected": len(pii_cols),
         },
         "summary": {
-            "dataset": metadata.get("name", "dataset"),
+            "dataset": dataset_label or metadata.get("name", "dataset"),
             "rows": row_count,
             "columns": df.width,
             "checks_total": checks_total,
@@ -516,6 +523,7 @@ def validate_dataframe(
 def quarantine_dataframe(
     df: pl.DataFrame,
     contract: dict[str, Any],
+    cross_column_cache: dict[str, pl.Series] | None = None,
 ) -> tuple[pl.DataFrame, pl.DataFrame]:
     """Separa um DataFrame em (linhas_validas, linhas_quarentena_com_motivo) de forma consistente."""
     reason_col_name = "_motivo_erro" if "_motivo_erro" not in df.columns else "_norr_motivo_erro"
@@ -631,8 +639,14 @@ def quarantine_dataframe(
         if str(rule_spec.get("severity", "error")) != "error":
             continue
         rule_name = str(rule_spec.get("name") or f"rule_{idx + 1}")
+        rule_expr = str(rule_spec["expr"])
         try:
-            violated_mask = _eval_cross_column_mask(df, str(rule_spec["expr"]))
+            if cross_column_cache is not None and rule_expr in cross_column_cache:
+                violated_mask = cross_column_cache[rule_expr]
+            else:
+                violated_mask = _eval_cross_column_mask(df, rule_expr)
+                if cross_column_cache is not None:
+                    cross_column_cache[rule_expr] = violated_mask
             reason_exprs.append(
                 pl.when(pl.Series(values=violated_mask))
                 .then(pl.lit(f"{rule_name}: regra cross-column violada"))
@@ -658,7 +672,10 @@ def audit_single_file(
 ) -> tuple[dict[str, Any], pl.DataFrame, pl.DataFrame]:
     """Auditoria intrínseca de 1 único arquivo sem falsos positivos em FKs ou colunas categóricas."""
     strict_contract = deepcopy(inferred_contract)
-    non_neg_tokens = ("valor", "preco", "preço", "total", "dias", "qtd", "quantidade", "amount", "price")
+    # Métricas financeiras podem conter estornos negativos legítimos (viram aviso no profiling)
+    financial_tokens = ("valor", "preco", "preço", "total", "amount", "price", "billing")
+    # Durações/quantidades/idades nunca podem ser negativas (quarentena direta)
+    strict_non_neg_tokens = ("dias", "days", "qtd", "quantidade", "qty", "idade", "age")
     row_count = df.height
 
     for spec in strict_contract.get("schema", []):
@@ -685,21 +702,29 @@ def audit_single_file(
             spec["nullable"] = False
             spec["max_null_ratio"] = 0.0
 
-        # Em profiling de 1 arquivo (sem contrato formal), valores negativos em métricas financeiras
-        # viram sugestão/aviso (podem ser estornos legítimos!) em vez de bloquear linhas na quarentena
-        if spec.get("type") in {"integer", "float"} and any(t in lname for t in non_neg_tokens):
-            if col_name in df.columns and (df[col_name].min() or 0) < 0:
-                strict_contract.setdefault("rules", []).append(
-                    {
-                        "name": f"{col_name}_negativo",
-                        "expr": f'"{col_name}" >= 0',
-                        "severity": "warning",
-                    }
-                )
-            else:
+        if spec.get("type") in {"integer", "float"}:
+            if any(t in lname for t in strict_non_neg_tokens):
                 spec["min"] = 0
+            elif any(t in lname for t in financial_tokens):
+                if col_name in df.columns and (df[col_name].min() or 0) < 0:
+                    strict_contract.setdefault("rules", []).append(
+                        {
+                            "name": f"{col_name}_negativo",
+                            "expr": f'"{col_name}" >= 0',
+                            "severity": "warning",
+                        }
+                    )
+                else:
+                    spec["min"] = 0
 
-    valid_df, q_df = quarantine_dataframe(df, strict_contract)
-    report = validate_dataframe(df, strict_contract, mask_pii_samples=True, quarantine_rows=q_df.height)
+    cc_cache: dict[str, pl.Series] = {}
+    valid_df, q_df = quarantine_dataframe(df, strict_contract, cross_column_cache=cc_cache)
+    report = validate_dataframe(
+        df,
+        strict_contract,
+        mask_pii_samples=True,
+        quarantine_rows=q_df.height,
+        cross_column_cache=cc_cache,
+    )
     report["mode"] = "profiling"
     return report, valid_df, q_df

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -61,10 +61,14 @@ HEALTH_SENSITIVE_RE = re.compile(
 
 
 def is_primary_key_name(col_name: str) -> bool:
-    """Retorna True se o nome da coluna segue padrão real de chave (com fronteira de palavra e exclusões)."""
-    normalized = col_name.strip().lower().replace("-", "_")
+    """Retorna True se o nome da coluna segue padrão real de chave (com fronteira de palavra e camelCase Id$)."""
+    raw = col_name.strip()
+    normalized = raw.lower().replace("-", "_")
     if _PK_EXCLUDED_RE.search(normalized):
         return False
+    # Suporta camelCase como PassengerId, CustomerId, OrderId (sem dar match em "ProvIDer")
+    if re.search(r"[a-z]Id$", raw):
+        return True
     return bool(_PK_NAME_RE.search(normalized))
 
 
@@ -193,11 +197,14 @@ def infer_contract(
         pii_kind, lgpd_sensitive = _detect_pii(col_name, series)
 
         # Unicidade apenas para colunas string/integer chave/ID com 100% de unicidade observada
-        if logical_type in {"string", "integer"} and row_count >= 5 and null_count == 0 and n_unique == row_count:
-            if is_primary_key_name(col_name):
-                col_spec["unique"] = True
-            elif not has_explicit_pk and pii_kind in {"cpf", "email"}:
-                col_spec["unique"] = True
+        if (
+            logical_type in {"string", "integer"}
+            and row_count >= 5
+            and null_count == 0
+            and n_unique == row_count
+            and (is_primary_key_name(col_name) or (not has_explicit_pk and pii_kind in {"cpf", "email"}))
+        ):
+            col_spec["unique"] = True
 
         # Faixas numéricas (evita teto artificial em códigos/IDs numéricos)
         if logical_type in {"integer", "float"} and row_count > null_count:
@@ -236,10 +243,12 @@ def infer_contract(
             and row_count >= 20
             and 2 <= n_unique <= 12
             and (n_unique / row_count) <= 0.15
+            and pii_kind is None
+            and "data" not in lower_name
+            and "date" not in lower_name
         ):
-            if pii_kind is None and "data" not in lower_name and "date" not in lower_name:
-                allowed = sorted(str(v) for v in series.drop_nulls().unique().to_list())
-                col_spec["allowed_values"] = allowed
+            allowed = sorted(str(v) for v in series.drop_nulls().unique().to_list())
+            col_spec["allowed_values"] = allowed
 
         if pii_kind:
             col_spec["pii"] = pii_kind
@@ -254,7 +263,7 @@ def infer_contract(
         "metadata": {
             "name": dataset_name,
             "owner": owner,
-            "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "generated_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "baseline_rows": row_count,
             "allow_extra_columns": False,
         },
@@ -423,8 +432,8 @@ def diff_contracts(
                 }
             )
 
-        d_enum = set(str(x) for x in d.get("allowed_values", []))
-        i_enum = set(str(x) for x in i.get("allowed_values", []))
+        d_enum = {str(x) for x in d.get("allowed_values", [])}
+        i_enum = {str(x) for x in i.get("allowed_values", [])}
         if d_enum and i_enum and d_enum != i_enum:
             added = sorted(i_enum - d_enum)
             removed = sorted(d_enum - i_enum)

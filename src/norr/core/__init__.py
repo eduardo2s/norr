@@ -1,4 +1,10 @@
-from norr.core.contract import diff_contracts, dump_contract_yaml, infer_contract, load_contract_yaml, parse_contract_yaml
+from norr.core.contract import (
+    diff_contracts,
+    dump_contract_yaml,
+    infer_contract,
+    load_contract_yaml,
+    parse_contract_yaml,
+)
 from norr.core.engine import ask_dataset, run_sql
 from norr.core.loader import (
     SUPPORTED_EXTENSIONS,
@@ -9,7 +15,12 @@ from norr.core.loader import (
 )
 from norr.core.odcs import from_odcs, is_odcs_contract, to_odcs
 from norr.core.report import render_html_report
-from norr.core.validator import audit_single_file, mask_pii_dataframe, quarantine_dataframe, validate_dataframe
+from norr.core.validator import (
+    audit_single_file,
+    mask_pii_dataframe,
+    quarantine_dataframe,
+    validate_dataframe,
+)
 
 __all__ = [
     "SUPPORTED_EXTENSIONS",

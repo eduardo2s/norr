@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-
 _NORR_TO_ODCS_TYPE = {
     "integer": "integer",
     "float": "number",
@@ -42,9 +41,7 @@ def is_odcs_contract(data: dict[str, Any]) -> bool:
     schema = data.get("schema")
     if isinstance(schema, list) and schema and isinstance(schema[0], dict) and "properties" in schema[0]:
         return True
-    if api_ver.startswith("v3.") and data.get("kind") == "DataContract":
-        return True
-    return False
+    return bool(api_ver.startswith("v3.") and data.get("kind") == "DataContract")
 
 
 def to_odcs(contract: dict[str, Any]) -> dict[str, Any]:

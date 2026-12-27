@@ -9,7 +9,6 @@ from fastapi.testclient import TestClient
 
 from norr.core import (
     ask_dataset,
-    infer_contract,
     load_dataframe_from_url,
     mask_pii_dataframe,
     parse_contract_yaml,

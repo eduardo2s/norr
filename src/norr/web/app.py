@@ -19,7 +19,6 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from norr import __version__
-
 from norr.core import (
     SUPPORTED_EXTENSIONS,
     ask_dataset,

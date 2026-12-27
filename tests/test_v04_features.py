@@ -12,7 +12,6 @@ from norr.cli import app as cli_app
 from norr.core import (
     audit_single_file,
     dump_contract_yaml,
-    from_odcs,
     infer_contract,
     is_odcs_contract,
     load_dataframe,
@@ -188,3 +187,48 @@ def test_ndjson_sniff_and_semicolon_csv_glob(tmp_path) -> None:
     df_glob = load_dataframe(str(tmp_path / "p*.csv"))
     assert df_glob.height == 2
     assert df_glob["valor"].dtype.is_float()
+
+
+def test_v041_camelcase_pk_strict_duration_and_cross_column_samples() -> None:
+    """v0.4.1: PassengerId camelCase vira PK, dias_permanencia negativo vai para quarentena, cross_column traz samples."""
+    from norr.core.contract import is_primary_key_name
+
+    assert is_primary_key_name("PassengerId") is True
+    assert is_primary_key_name("OrderId") is True
+    assert is_primary_key_name("Insurance Provider") is False
+
+    df = pl.DataFrame(
+        {
+            "PassengerId": [1, 2, 3, 4, 5],
+            "dias_permanencia": [3, -2, 5, 1, 4],
+            "valor_aih": [500.0, -50.0, 200.0, 100.0, 300.0],
+        }
+    )
+    contract = infer_contract(df, dataset_name="clinica")
+    report, valid_df, q_df = audit_single_file(df, contract)
+    # dias_permanencia=-2 é erro bloqueante (quarentena=1), enquanto valor_aih=-50 é apenas warning
+    assert q_df.height == 1
+    assert valid_df.height == 4
+    cc_violations = [v for v in report["violations"] if v["rule"] == "cross_column"]
+    assert cc_violations and cc_violations[0]["samples"] == ["row #2"]
+
+
+def test_v041_cli_resend_style_i18n_en_and_pt(tmp_path) -> None:
+    """v0.4.1: CLI suporta --lang en / --lang pt e exibe dataset real no JSON."""
+    runner = CliRunner()
+    csv_path = tmp_path / "orders_2026.csv"
+    contract_path = tmp_path / "orders.contract.yaml"
+    pl.DataFrame({"OrderId": [1, 2, 3, 4, 5], "amount": [10.0, 20.0, 30.0, 40.0, 50.0]}).write_csv(csv_path)
+
+    r_init_en = runner.invoke(cli_app, ["init", str(csv_path), "-o", str(contract_path), "--lang", "en"])
+    assert r_init_en.exit_code == 0
+    assert "Contract saved to" in r_init_en.stdout
+
+    r_check_en = runner.invoke(cli_app, ["check", str(csv_path), "-c", str(contract_path), "--lang", "en"])
+    assert r_check_en.exit_code == 0
+    assert "PASSED" in r_check_en.stdout
+
+    r_check_json = runner.invoke(cli_app, ["check", str(csv_path), "-c", str(contract_path), "--format", "json"])
+    assert r_check_json.exit_code == 0
+    parsed = json.loads(r_check_json.stdout)
+    assert parsed["summary"]["dataset"] == "orders_2026.csv"

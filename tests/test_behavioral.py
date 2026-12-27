@@ -6,7 +6,12 @@ import time
 
 import polars as pl
 
-from norr.core import infer_contract, load_dataframe_bytes, quarantine_dataframe, validate_dataframe
+from norr.core import (
+    infer_contract,
+    load_dataframe_bytes,
+    quarantine_dataframe,
+    validate_dataframe,
+)
 
 
 def test_behavior_1_caos_br_does_not_silently_hide_na() -> None:
@@ -127,6 +132,7 @@ def test_behavior_4_br_dates_regex_and_lgpd_sensitive_masking() -> None:
 def test_behavior_5_single_file_upload_returns_immediate_score_and_quarantine() -> None:
     """Portal Web: subir 1 único arquivo já retorna Data Health Score + Quarentena sem exigir 2º arquivo."""
     from fastapi.testclient import TestClient
+
     from norr.web.app import app
 
     client = TestClient(app)

@@ -1,6 +1,6 @@
 [project]
 name = "norr"
-version = "0.4.0"
+version = "0.4.1"
 description = "Norr — Dê norte aos seus dados: contratos zero-config, quarentena e copiloto Polars/DuckDB + MCP"
 readme = "README.md"
 license = "MIT"

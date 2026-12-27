@@ -453,6 +453,14 @@
       display: inline-block; margin-top: 4px; font-size: 0.74rem; font-weight: 700;
       color: var(--err); background: var(--err-soft); padding: 2px 8px; border-radius: 999px;
     }
+    .lang-switch {
+      display: inline-flex; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; background: var(--surface);
+    }
+    .lang-btn {
+      appearance: none; border: none; background: transparent; color: var(--muted);
+      font-size: 0.75rem; font-weight: 700; padding: 6px 10px; min-height: 36px; cursor: pointer;
+    }
+    .lang-btn[aria-pressed="true"] { background: var(--ink); color: #ffffff; }
 
     @media (max-width: 780px) {
       header { position: static; }
@@ -479,10 +487,14 @@
       </div>
 
       <div class="demo-bar" aria-label="Datasets de demonstração">
-        <span class="demo-label">Testar demo:</span>
+        <span class="demo-label" data-i18n="demo_label">Testar demo:</span>
         <button type="button" class="btn" data-demo="datasus" aria-pressed="false">DATASUS / SUS</button>
         <button type="button" class="btn" data-demo="brasilapi" aria-pressed="false">BrasilAPI</button>
-        <button type="button" class="btn" data-demo="vendas" aria-pressed="false">Vendas</button>
+        <button type="button" class="btn" data-demo="vendas" aria-pressed="false" data-i18n="demo_sales">Vendas</button>
+        <div class="lang-switch" role="group" aria-label="Language / Idioma">
+          <button type="button" class="lang-btn" data-lang="pt" aria-pressed="true">PT</button>
+          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
+        </div>
       </div>
     </div>
   </header>
@@ -499,15 +511,15 @@
 
       <div class="drop-expanded stack">
         <div>
-          <h2>Arraste um arquivo e veja o Data Health Score em segundos</h2>
-          <p class="muted">Suporta CSV brasileiro (<code>;</code>, <code>latin-1</code>, vírgula decimal), Excel (<code>.xlsx</code>), Parquet e JSON — 100% offline.</p>
+          <h2 data-i18n="drop_title">Arraste um arquivo e veja o Data Health Score em segundos</h2>
+          <p class="muted" data-i18n="drop_desc">Suporta CSV brasileiro (<code>;</code>, <code>latin-1</code>, vírgula decimal), Excel (<code>.xlsx</code>), Parquet e JSON — 100% offline.</p>
         </div>
 
         <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Arraste um arquivo ou clique para selecionar">
-          <strong>Arraste seu CSV, Excel ou Parquet aqui</strong>
-          <p class="muted">ou clique para escolher um arquivo do computador (até 100 MB)</p>
+          <strong data-i18n="dz_strong">Arraste seu CSV, Excel ou Parquet aqui</strong>
+          <p class="muted" data-i18n="dz_sub">ou clique para escolher um arquivo do computador (até 100 MB)</p>
           <input type="file" id="fileBase" class="sr-only" accept=".csv,.parquet,.pq,.json,.ndjson,.jsonl,.xlsx" />
-          <button type="button" class="btn btn-primary" id="btnPickFile">Escolher arquivo</button>
+          <button type="button" class="btn btn-primary" id="btnPickFile" data-i18n="dz_btn">Escolher arquivo</button>
         </div>
 
         <details class="url-details">
@@ -551,9 +563,9 @@
       </div>
 
       <div class="tabs-bar" role="tablist" aria-label="Ferramentas avançadas">
-        <button type="button" class="tab-btn" role="tab" aria-selected="true" data-panel="panelViolations">Violações</button>
-        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-panel="panelBatch">Validar Novo Lote</button>
-        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-panel="panelContract">Contrato &amp; Diff</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="true" data-panel="panelViolations" data-i18n="tab_violations">Violações</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-panel="panelBatch" data-i18n="tab_batch">Validar Novo Lote</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-panel="panelContract" data-i18n="tab_contract">Contrato &amp; Diff</button>
         <button type="button" class="tab-btn" role="tab" aria-selected="false" data-panel="panelDuck">DuckDB + LGPD</button>
         <button type="button" class="tab-btn" role="tab" aria-selected="false" data-panel="panelMcp">MCP</button>
       </div>
@@ -717,6 +729,46 @@
     const $ = (id) => document.getElementById(id);
     let currentDatasetName = "";
     let currentRows = 0;
+
+    const UI_I18N = {
+      pt: {
+        demo_label: "Testar demo:",
+        demo_sales: "Vendas",
+        drop_title: "Arraste um arquivo e veja o Data Health Score em segundos",
+        drop_desc: "Suporta CSV brasileiro (<code>;</code>, <code>latin-1</code>, vírgula decimal), Excel (<code>.xlsx</code>), Parquet e JSON — 100% offline.",
+        dz_strong: "Arraste seu CSV, Excel ou Parquet aqui",
+        dz_sub: "ou clique para escolher um arquivo do computador (até 100 MB)",
+        dz_btn: "Escolher arquivo",
+        tab_violations: "Violações",
+        tab_batch: "Validar Novo Lote",
+        tab_contract: "Contrato & Diff",
+      },
+      en: {
+        demo_label: "Try demo:",
+        demo_sales: "Sales",
+        drop_title: "Drop a data file and get its Data Health Score in seconds",
+        drop_desc: "Supports messy CSVs (<code>;</code>, <code>latin-1</code>, comma decimals), Excel (<code>.xlsx</code>), Parquet, and JSON — 100% offline.",
+        dz_strong: "Drop your CSV, Excel, or Parquet file here",
+        dz_sub: "or click to choose a file from your computer (up to 100 MB)",
+        dz_btn: "Choose file",
+        tab_violations: "Violations",
+        tab_batch: "Validate New Batch",
+        tab_contract: "Contract & Diff",
+      },
+    };
+    let uiLang = localStorage.getItem("norr_ui_lang") || (navigator.language?.toLowerCase().startsWith("pt") ? "pt" : "en");
+    function applyUiLang(lang) {
+      uiLang = UI_I18N[lang] ? lang : "pt";
+      localStorage.setItem("norr_ui_lang", uiLang);
+      document.documentElement.lang = uiLang === "pt" ? "pt-BR" : "en";
+      document.querySelectorAll("[data-i18n]").forEach((el) => {
+        const val = UI_I18N[uiLang][el.dataset.i18n];
+        if (val !== undefined) el.innerHTML = val;
+      });
+      document.querySelectorAll(".lang-btn").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === uiLang)));
+    }
+    document.querySelectorAll(".lang-btn").forEach((b) => b.addEventListener("click", () => applyUiLang(b.dataset.lang)));
+    applyUiLang(uiLang);
 
     function escapeHtml(value) {
       return String(value ?? "")
