@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from norr import __version__
 from norr.core import (
     diff_contracts,
     infer_contract,
@@ -152,7 +153,7 @@ class NorrMCPServer:
                 "result": {
                     "protocolVersion": "2024-11-05",
                     "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "norr-mcp", "version": "0.3.0"},
+                    "serverInfo": {"name": "norr-mcp", "version": __version__},
                 },
             }
 

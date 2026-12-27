@@ -47,7 +47,13 @@ O **Norr** roda **100% offline na sua máquina** (sem nuvem, sem telemetria, sem
 
 ## Instalação rápida
 
+Requer Python 3.11+. Recomendamos instalar via [uv](https://docs.astral.sh/uv/getting-started/installation/):
+
 ```bash
+# Instalar o uv (caso ainda não tenha)
+# Linux / macOS: curl -LsSf https://astral.sh/uv/install.sh | sh
+# Windows (PowerShell): winget install --id=astral-sh.uv -e
+
 # Recomendado (via uv)
 uv tool install norr
 
@@ -93,12 +99,20 @@ Expõe 4 tools governadas via JSON-RPC (`stdio`): `get_contract`, `diff_contract
 
 ## Desenvolvimento local
 
+Requer [uv](https://docs.astral.sh/uv/getting-started/installation/) (`curl -LsSf https://astral.sh/uv/install.sh | sh` no Linux/macOS, ou `winget install --id=astral-sh.uv -e` no Windows).
+
 ```bash
 git clone https://github.com/eduardo2s/norr.git
 cd norr
 uv sync --python 3.12 --extra dev
 uv run python examples/fetch_public_demos.py
 uv run pytest -v
+
+# Subir o Portal Web local (abra http://127.0.0.1:8000 no navegador)
+uv run norr ui
+
+# Ou rodar a CLI direto pelo ambiente local
+uv run norr --help
 ```
 
 ---

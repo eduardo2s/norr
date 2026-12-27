@@ -1,6 +1,6 @@
 [project]
 name = "norr"
-version = "0.3.1"
+version = "0.3.2"
 description = "Norr — Dê norte aos seus dados: contratos zero-config, quarentena e copiloto Polars/DuckDB + MCP"
 readme = "README.md"
 license = "MIT"
@@ -33,6 +33,7 @@ dependencies = [
 dev = [
     "pytest>=8.3.0",
     "httpx>=0.28.0",
+    "httpx2",
 ]
 
 [project.urls]

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import threading
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,8 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+
+from norr import __version__
 
 from norr.core import (
     SUPPORTED_EXTENSIONS,
@@ -38,10 +41,10 @@ TEMPLATE_PATH = Path(__file__).parent / "templates" / "index.html"
 STATIC_DIR = Path(__file__).parent / "static"
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 MOCK_DIR = PROJECT_ROOT / "examples" / "data"
-MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # 50 MB
+MAX_UPLOAD_BYTES = int(os.getenv("NORR_MAX_UPLOAD_MB", "100")) * 1024 * 1024
 
 SITE_DIR = PROJECT_ROOT / "site"
-app = FastAPI(title="Norr — Portal Local de Contratos de Dados", version="0.3.1")
+app = FastAPI(title="Norr — Portal Local de Contratos de Dados", version=__version__)
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 if (SITE_DIR / "assets").exists():
@@ -121,10 +124,12 @@ async def _read_upload_limited(file: UploadFile, max_bytes: int = MAX_UPLOAD_BYT
 
 
 def _sanitize_csv_formulas(df: pl.DataFrame) -> pl.DataFrame:
-    """Previne CSV Formula Injection ao abrir exportações no Excel/LibreOffice."""
+    """Serializa tipos complexos (List/Struct) e previne CSV Formula Injection no Excel/LibreOffice."""
     exprs: list[pl.Expr] = []
     for col_name, dtype in zip(df.columns, df.dtypes):
-        if dtype in (pl.String, pl.Utf8):
+        if isinstance(dtype, (pl.List, pl.Struct, pl.Array)):
+            exprs.append(pl.col(col_name).cast(pl.String).alias(col_name))
+        elif dtype in (pl.String, pl.Utf8):
             exprs.append(
                 pl.when(pl.col(col_name).str.contains(r"^[=+\-@\t\r]"))
                 .then(pl.lit("'") + pl.col(col_name))
@@ -171,7 +176,7 @@ def landing_preview() -> HTMLResponse:
 
 @app.get("/api/health")
 def health() -> dict[str, str]:
-    return {"status": "ok", "version": "0.3.0"}
+    return {"status": "ok", "version": __version__}
 
 
 @app.post("/api/goal")
@@ -199,8 +204,8 @@ def load_demo(preset: str = "datasus") -> JSONResponse:
     contract_yaml = dump_contract_yaml(contract)
 
     bad_df = load_dataframe(bad_file)
-    report = validate_dataframe(bad_df, contract)
     valid_df, quarantine_df = quarantine_dataframe(bad_df, contract)
+    report = validate_dataframe(bad_df, contract, mask_pii_samples=True, quarantine_rows=quarantine_df.height)
 
     with STATE_LOCK:
         STATE.update(
@@ -352,8 +357,8 @@ def _revalidate_batch_locked(contract: dict[str, Any]) -> None:
     """Mantém last_report/valid_df/quarantine_df sincronizados ao trocar o contrato ativo."""
     batch_df = STATE["last_batch_df"]
     if batch_df is not None:
-        STATE["last_report"] = validate_dataframe(batch_df, contract)
         valid_df, q_df = quarantine_dataframe(batch_df, contract)
+        STATE["last_report"] = validate_dataframe(batch_df, contract, mask_pii_samples=True, quarantine_rows=q_df.height)
         STATE["valid_df"] = valid_df
         STATE["quarantine_df"] = q_df
     else:
@@ -429,8 +434,8 @@ async def api_check(file: UploadFile = File(...)) -> JSONResponse:
     content, filename = await _read_upload_limited(file)
     try:
         df = load_dataframe_bytes(content, filename)
-        report = validate_dataframe(df, contract)
         valid_df, quarantine_df = quarantine_dataframe(df, contract)
+        report = validate_dataframe(df, contract, mask_pii_samples=True, quarantine_rows=quarantine_df.height)
     except (ValueError, pl.exceptions.PolarsError) as exc:
         raise HTTPException(status_code=400, detail=f"Erro ao validar lote: {exc}") from exc
 

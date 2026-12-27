@@ -1,7 +1,8 @@
-"""Inferência, validação estrutural e serialização de contratos de dados (ODCS-inspired)."""
+"""Inferência, validação estrutural, detecção bilíngue de PII/LGPD e Diff de contratos."""
 
 from __future__ import annotations
 
+import math
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -14,31 +15,57 @@ PII_PATTERNS: dict[str, re.Pattern[str]] = {
     "email": re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$"),
     "cpf": re.compile(r"^\d{3}\.\d{3}\.\d{3}-\d{2}$"),
     "cnpj": re.compile(r"^\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}$"),
-    "telefone": re.compile(r"^(\+55\s?)?\(?\d{2}\)?\s?9?\s?\d{4}-\d{4}$"),
+    "ssn": re.compile(r"^\d{3}-\d{2}-\d{4}$"),
+    "telefone": re.compile(r"^(\+\d{1,3}[\s.-]?)?\(?\d{2,3}\)?[\s.-]?9?[\s.-]?\d{3,4}[\s.-]?\d{4}$"),
 }
 
 BR_DATE_RE = re.compile(r"^\d{2}/\d{2}/\d{4}$")
 BR_DATE_VALID_REGEX = r"^(0[1-9]|[12]\d|3[01])/(0[1-9]|1[0-2])/\d{4}$"
 ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 ISO_DATE_VALID_REGEX = r"^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$"
+TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$")
+TIMESTAMP_VALID_REGEX = r"^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])[ T]([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$"
 
-PRIMARY_KEY_TOKENS = (
-    "id",
-    "codigo",
-    "code",
-    "uuid",
-    "chave",
-    "num_",
-    "nro_",
-    "numero",
-    "ispb",
-    "aih",
-    "protocolo",
-    "matricula",
-    "sku",
+NUMERIC_STRING_RE = re.compile(r"^-?\d+(\.\d+)?$|^-?\d{1,3}(\.\d{3})*,\d+$|^-?\d+,\d+$")
+DIRTY_SENTINELS = {"error", "unknown", "n/a", "na", "null", "none", "nan", "-", "--", "?", "#n/a", "#value!", "missing"}
+
+# Regex com fronteira de palavra para evitar falsos positivos como "Insurance ProvIDer" ou "ZipCode"
+_PK_EXCLUDED_RE = re.compile(r"(zip|postal|area_?code|country_?code|currency_?code|provider|rate_?code|cid|icd)", re.IGNORECASE)
+_PK_NAME_RE = re.compile(
+    r"(^|_|\s)(id|uuid|chave|ispb|aih|protocolo|matricula|sku|codigo|code|pedido)($|_|\s)|(_id$|_code$|_codigo$|^id_|^num_|^nro_)",
+    re.IGNORECASE,
 )
 
-HEALTH_SENSITIVE_TOKENS = ("cid", "diagnostico", "doenca", "prontuario", "cns")
+# Tokens bilíngues (PT-BR + EN) para PII e dados sensíveis de saúde (LGPD Art. 5º II)
+_NAME_PII_RULES: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"(^|[\s_-])(email|e_mail)($|[\s_-])", re.IGNORECASE), "email"),
+    (re.compile(r"(^|[\s_-])(cpf)($|[\s_-])", re.IGNORECASE), "cpf"),
+    (re.compile(r"(^|[\s_-])(cnpj)($|[\s_-])", re.IGNORECASE), "cnpj"),
+    (re.compile(r"(^|[\s_-])(ssn|social_security)($|[\s_-])", re.IGNORECASE), "ssn"),
+    (re.compile(r"(^|[\s_-])(phone|mobile|tel|telefone|celular|whatsapp|fone)($|[\s_-])", re.IGNORECASE), "telefone"),
+    (re.compile(r"(^|[\s_-])(address|endereco|endereço|street|logradouro)($|[\s_-])", re.IGNORECASE), "endereco"),
+    (re.compile(r"(^|[\s_-])(dob|birth_?date|date_of_birth|data_nascimento|nascimento)($|[\s_-])", re.IGNORECASE), "data_nascimento"),
+    (
+        re.compile(
+            r"^(name|nome|full_?name|nome_completo|first_?name|last_?name|surname|sobrenome|patient|paciente|patient_?name|nome_paciente)$",
+            re.IGNORECASE,
+        ),
+        "nome",
+    ),
+]
+
+HEALTH_SENSITIVE_RE = re.compile(
+    r"(^|[\s_-])(cid|icd|diagnostico|diagnóstico|diagnosis|doenca|doença|medical_?condition|medication|blood_?type|test_?results|prontuario|prontuário|cns)($|[\s_-])",
+    re.IGNORECASE,
+)
+
+
+def is_primary_key_name(col_name: str) -> bool:
+    """Retorna True se o nome da coluna segue padrão real de chave (com fronteira de palavra e exclusões)."""
+    normalized = col_name.strip().lower().replace("-", "_")
+    if _PK_EXCLUDED_RE.search(normalized):
+        return False
+    return bool(_PK_NAME_RE.search(normalized))
 
 
 def map_polars_dtype(dtype: pl.DataType) -> str:
@@ -59,19 +86,21 @@ def map_polars_dtype(dtype: pl.DataType) -> str:
 
 
 def _detect_pii(col_name: str, series: pl.Series) -> tuple[str | None, bool]:
-    """Detecta dados pessoais (PII) e sensíveis LGPD reduzindo falsos positivos/negativos."""
-    lower_name = col_name.lower()
+    """Detecta PII e dados sensíveis LGPD/HIPAA (PT-BR + EN) combinando nome e amostra de valores."""
+    norm_name = re.sub(r"[\s-]+", "_", col_name.strip().lower())
 
-    # Dados sensíveis de saúde (LGPD Art. 5º II)
-    if any(tok in lower_name for tok in HEALTH_SENSITIVE_TOKENS):
+    # 1. Dados sensíveis de saúde (LGPD Art. 5º II / HIPAA)
+    if HEALTH_SENSITIVE_RE.search(norm_name):
         return None, True
 
-    # Colunas numéricas inteiras com nome explícito de documento/telefone
+    # 2. Colunas numéricas com nome explícito de documento/telefone
     if series.dtype.is_integer():
-        if "cpf" in lower_name:
+        if "cpf" in norm_name:
             return "cpf", True
-        if "cnpj" in lower_name:
+        if "cnpj" in norm_name:
             return "cnpj", True
+        if "ssn" in norm_name:
+            return "ssn", True
         return None, False
 
     if series.dtype not in (pl.String, pl.Utf8):
@@ -81,31 +110,51 @@ def _detect_pii(col_name: str, series: pl.Series) -> tuple[str | None, bool]:
     if non_null.len() == 0:
         return None, False
 
-    # Amostragem distribuída (início + fim) para evitar ponto cego de head(200)
-    if non_null.len() > 200:
-        sample_series = pl.concat([non_null.head(100), non_null.tail(100)])
-    else:
-        sample_series = non_null
+    # 3. Detecção explícita por nome semântico (PT-BR + EN)
+    for rx, kind in _NAME_PII_RULES:
+        if rx.search(norm_name):
+            # Evita marcar "nome_curto"/"nome_completo" de empresas/bancos se contiver "banco"/"empresa"/"produto"
+            if kind == "nome" and any(tok in norm_name for tok in ("banco", "empresa", "company", "produto", "product", "item", "hospital", "loja")):
+                continue
+            return kind, True
 
+    # 4. Detecção por padrão de conteúdo em amostra distribuída
+    sample_series = pl.concat([non_null.head(100), non_null.tail(100)]) if non_null.len() > 200 else non_null
     sample = [str(v).strip() for v in sample_series.to_list() if str(v).strip()]
     if not sample:
         return None, False
 
     for pii_kind, pattern in PII_PATTERNS.items():
+        if pii_kind == "telefone" and _PK_EXCLUDED_RE.search(norm_name):
+            continue
         matches = sum(1 for val in sample if pattern.match(val))
         if matches / len(sample) >= 0.7:
             return pii_kind, True
 
-    # CPF/CNPJ sem máscara apenas quando o nome da coluna confirmar
-    if "cpf" in lower_name and sum(1 for v in sample if re.match(r"^\d{11}$", v)) / len(sample) >= 0.7:
-        return "cpf", True
-    if "cnpj" in lower_name and sum(1 for v in sample if re.match(r"^\d{14}$", v)) / len(sample) >= 0.7:
-        return "cnpj", True
-    if any(tok in lower_name for tok in ("tel", "cel", "fone", "whatsapp")):
-        if sum(1 for v in sample if re.match(r"^\d{8,13}$", re.sub(r"\D", "", v))) / len(sample) >= 0.7:
-            return "telefone", True
-
     return None, False
+
+
+def _has_mixed_numeric_sentinels(series: pl.Series) -> bool:
+    """Detecta colunas String que são majoritariamente numéricas (>=70%) mas contaminadas por sentinelas ('ERROR', 'UNKNOWN', 'N/A')."""
+    if series.dtype not in (pl.String, pl.Utf8):
+        return False
+    non_null = series.drop_nulls()
+    if non_null.len() < 5:
+        return False
+
+    sample_series = pl.concat([non_null.head(150), non_null.tail(150)]) if non_null.len() > 300 else non_null
+    vals = [str(v).strip() for v in sample_series.to_list() if str(v).strip()]
+    if not vals:
+        return False
+
+    num_count = sum(1 for v in vals if NUMERIC_STRING_RE.match(v))
+    bad_vals = [v for v in vals if not NUMERIC_STRING_RE.match(v)]
+    if not bad_vals:
+        return False
+
+    numeric_ratio = num_count / len(vals)
+    has_known_sentinel = any(v.lower() in DIRTY_SENTINELS for v in bad_vals)
+    return numeric_ratio >= 0.70 and (has_known_sentinel or numeric_ratio >= 0.85)
 
 
 def infer_contract(
@@ -118,7 +167,7 @@ def infer_contract(
     columns_spec: list[dict[str, Any]] = []
 
     has_explicit_pk = any(
-        any(tok in c.lower() for tok in PRIMARY_KEY_TOKENS)
+        is_primary_key_name(c)
         and df[c].null_count() == 0
         and df[c].n_unique() == row_count
         for c in df.columns
@@ -127,8 +176,10 @@ def infer_contract(
     for col_name in df.columns:
         series = df[col_name]
         logical_type = map_polars_dtype(series.dtype)
-        null_count = series.null_count()
-        null_ratio = round(null_count / row_count, 4) if row_count > 0 else 0.0
+        nan_count = int(series.is_nan().sum()) if series.dtype.is_float() else 0
+        null_count = series.null_count() + nan_count
+        # math.ceil evita que o próprio arquivo falhe na validação por erro de arredondamento (0.2% > 0.2%)
+        null_ratio = math.ceil((null_count / row_count) * 10_000) / 10_000 if row_count > 0 and null_count > 0 else 0.0
         n_unique = series.n_unique()
         lower_name = col_name.lower()
 
@@ -136,33 +187,41 @@ def infer_contract(
             "name": col_name,
             "type": logical_type,
             "nullable": null_count > 0,
-            "max_null_ratio": max(null_ratio, 0.0) if null_count > 0 else 0.0,
+            "max_null_ratio": null_ratio,
         }
 
         pii_kind, lgpd_sensitive = _detect_pii(col_name, series)
 
-        # Unicidade apenas para colunas string/integer chave/ID (nunca floats/métricas como valor_aih)
+        # Unicidade apenas para colunas string/integer chave/ID com 100% de unicidade observada
         if logical_type in {"string", "integer"} and row_count >= 5 and null_count == 0 and n_unique == row_count:
-            if any(tok in lower_name for tok in PRIMARY_KEY_TOKENS):
+            if is_primary_key_name(col_name):
                 col_spec["unique"] = True
             elif not has_explicit_pk and pii_kind in {"cpf", "email"}:
                 col_spec["unique"] = True
 
         # Faixas numéricas (evita teto artificial em códigos/IDs numéricos)
         if logical_type in {"integer", "float"} and row_count > null_count:
-            min_val = series.min()
-            max_val = series.max()
+            clean_num = series.filter(~series.is_nan()) if series.dtype.is_float() else series
+            min_val = clean_num.min()
+            max_val = clean_num.max()
             if isinstance(min_val, (int, float)) and isinstance(max_val, (int, float)):
                 col_spec["min"] = 0 if min_val >= 0 else round(float(min_val), 4)
-                is_code_col = any(tok in lower_name for tok in ("id", "codigo", "code", "cnes", "ispb", "cep"))
+                is_code_col = is_primary_key_name(col_name) or any(tok in lower_name for tok in ("cnes", "cep", "zip", "lat", "lng", "lon"))
                 if not is_code_col and row_count >= 5:
                     col_spec["max"] = round(float(max_val) * 1.5, 4) if max_val > 0 else round(float(max_val), 4)
 
-        # Detecção de datas BR (dd/mm/yyyy) ou ISO (yyyy-mm-dd) em colunas string
-        if logical_type == "string" and row_count > null_count:
+        # Detecção de colunas numéricas contaminadas por sentinelas textuais ('ERROR', 'UNKNOWN', 'N/A')
+        if logical_type == "string" and _has_mixed_numeric_sentinels(series):
+            col_spec["mixed_numeric_sentinels"] = True
+
+        # Detecção de datas BR (dd/mm/yyyy), ISO (yyyy-mm-dd) ou Timestamps (YYYY-MM-DD HH:MM:SS)
+        if logical_type == "string" and not col_spec.get("mixed_numeric_sentinels") and row_count > null_count:
             str_sample = [str(v).strip() for v in series.drop_nulls().head(100).to_list() if str(v).strip()]
             if str_sample:
-                if sum(1 for v in str_sample if BR_DATE_RE.match(v)) / len(str_sample) >= 0.7:
+                if sum(1 for v in str_sample if TIMESTAMP_RE.match(v)) / len(str_sample) >= 0.7:
+                    col_spec["date_format"] = "yyyy-mm-dd HH:MM:SS"
+                    col_spec["regex"] = TIMESTAMP_VALID_REGEX
+                elif sum(1 for v in str_sample if BR_DATE_RE.match(v)) / len(str_sample) >= 0.7:
                     col_spec["date_format"] = "dd/mm/yyyy"
                     col_spec["regex"] = BR_DATE_VALID_REGEX
                 elif sum(1 for v in str_sample if ISO_DATE_RE.match(v)) / len(str_sample) >= 0.7:
@@ -170,7 +229,14 @@ def infer_contract(
                     col_spec["regex"] = ISO_DATE_VALID_REGEX
 
         # Domínio categórico para strings de baixa cardinalidade
-        if logical_type == "string" and "date_format" not in col_spec and row_count >= 20 and 2 <= n_unique <= 12 and (n_unique / row_count) <= 0.15:
+        if (
+            logical_type == "string"
+            and "date_format" not in col_spec
+            and not col_spec.get("mixed_numeric_sentinels")
+            and row_count >= 20
+            and 2 <= n_unique <= 12
+            and (n_unique / row_count) <= 0.15
+        ):
             if pii_kind is None and "data" not in lower_name and "date" not in lower_name:
                 allowed = sorted(str(v) for v in series.drop_nulls().unique().to_list())
                 col_spec["allowed_values"] = allowed
@@ -310,7 +376,6 @@ def diff_contracts(
 
         if bool(d.get("unique", False)) != bool(i.get("unique", False)):
             if d.get("unique") and not i.get("unique"):
-                # Se temos o DataFrame real, verifica se há duplicados de fato (evita falso positivo)
                 if df is not None and col in df.columns:
                     s_col = df[col].drop_nulls()
                     if s_col.n_unique() == s_col.len():
@@ -337,7 +402,6 @@ def diff_contracts(
                     }
                 )
 
-        # Detecção de PII / LGPD não documentado no contrato do usuário
         if (i.get("pii") or i.get("lgpd_sensitive")) and not (d.get("pii") or d.get("lgpd_sensitive")):
             differences.append(
                 {
@@ -350,7 +414,6 @@ def diff_contracts(
                 }
             )
 
-        # Divergência de domínio categórico (allowed_values)
         d_enum = set(str(x) for x in d.get("allowed_values", []))
         i_enum = set(str(x) for x in i.get("allowed_values", []))
         if d_enum and i_enum and d_enum != i_enum:

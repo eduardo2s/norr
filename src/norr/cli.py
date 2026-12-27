@@ -82,12 +82,18 @@ def check(
     html_out: Optional[Path] = typer.Option(None, "--html", help="Salva Dossiê CRISP-DM em HTML autocontido."),
     goal: str = typer.Option("", "--goal", help="Objetivo de negócio (opcional) para o dossiê HTML."),
     sheet: Optional[str] = typer.Option(None, "--sheet", help="Nome da aba (para arquivos Excel)."),
+    show_pii: bool = typer.Option(False, "--show-pii", help="Exibir amostras reais de colunas PII (padrão: mascarado)."),
 ) -> None:
     """Valida um lote contra o contrato, separa quarentena e gera dossiê HTML."""
     df = load_dataframe(source, sheet_name=sheet)
     contract_data = load_contract_yaml(contract)
-    report = validate_dataframe(df, contract_data)
     valid_df, q_df = quarantine_dataframe(df, contract_data)
+    report = validate_dataframe(
+        df,
+        contract_data,
+        mask_pii_samples=not show_pii,
+        quarantine_rows=q_df.height,
+    )
     summary = report["summary"]
 
     status_color = "green" if report["status"] == "passed" else "red"

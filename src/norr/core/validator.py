@@ -1,4 +1,4 @@
-"""Validador de contratos, quarentena completa e pseudonimização LGPD determinística com Polars."""
+"""Validador de contratos, quarentena, scoring ponderado e pseudonimização LGPD vetorizada com Polars."""
 
 from __future__ import annotations
 
@@ -6,13 +6,15 @@ import hashlib
 import hmac
 import secrets
 import time
+from copy import deepcopy
 from typing import Any
 
 import polars as pl
 
-from norr.core.contract import map_polars_dtype
+from norr.core.contract import is_primary_key_name, map_polars_dtype
 
 _SESSION_SALT = secrets.token_bytes(32)
+_BR_DEC_PATTERN = r"^-?\d{1,3}(\.\d{3})*,\d+$|^-?\d+,\d+$"
 
 
 def _types_compatible(expected: str, actual: str) -> bool:
@@ -43,7 +45,7 @@ def mask_pii_dataframe(
     contract: dict[str, Any] | None,
     extra_contract: dict[str, Any] | None = None,
 ) -> pl.DataFrame:
-    """Pseudonimiza a união das colunas PII e lgpd_sensitive (saúde/CID) preservando cardinalidade."""
+    """Pseudonimiza PII + lgpd_sensitive de forma vetorizada (calcula HMAC apenas sobre valores únicos)."""
     pii_cols: dict[str, str] = {}
     for src in (extra_contract, contract):
         if not src:
@@ -63,22 +65,50 @@ def mask_pii_dataframe(
             continue
 
         kind = pii_cols[col_name]
-        exprs.append(
-            pl.col(col_name)
-            .cast(pl.String)
-            .map_elements(lambda v, k=kind: _pseudonymize_value(v, k), return_dtype=pl.String)
-            .alias(col_name)
-        )
+        str_col = df[col_name].cast(pl.String)
+        uniques = str_col.drop_nulls().unique().to_list()
+        if not uniques:
+            exprs.append(pl.col(col_name).cast(pl.String))
+            continue
+        mapping = {u: _pseudonymize_value(u, kind) for u in uniques}
+        exprs.append(pl.col(col_name).cast(pl.String).replace_strict(mapping, default=None).alias(col_name))
 
     return df.select(exprs)
+
+
+def _cast_numeric_string_expr(col_name: str, expected_type: str) -> pl.Expr:
+    """Converte string numérica preservando decimais EN ('12.50') e BR ('1.250,90') sem corromper nenhum dos dois."""
+    stripped = pl.col(col_name).cast(pl.String).str.strip_chars()
+    if expected_type == "integer":
+        return stripped.cast(pl.Int64, strict=False)
+    # Só remove '.' e troca ',' por '.' quando o valor casa explicitamente com decimal BR!
+    normalized = (
+        pl.when(stripped.str.contains(_BR_DEC_PATTERN))
+        .then(stripped.str.replace_all(r"\.", "").str.replace(",", "."))
+        .otherwise(stripped)
+    )
+    return normalized.cast(pl.Float64, strict=False)
+
+
+def _date_invalid_expr(col_name: str, date_format: str) -> pl.Expr:
+    """Valida calendário real (rejeita 31/02/2024 e 32/13/2026) usando parser nativo do Polars."""
+    stripped = pl.col(col_name).cast(pl.String).str.strip_chars()
+    if date_format == "dd/mm/yyyy":
+        parsed = stripped.str.to_date("%d/%m/%Y", strict=False)
+    elif date_format == "yyyy-mm-dd":
+        parsed = stripped.str.to_date("%Y-%m-%d", strict=False)
+    else:
+        parsed = stripped.str.to_datetime(strict=False)
+    return pl.col(col_name).is_not_null() & parsed.is_null()
 
 
 def validate_dataframe(
     df: pl.DataFrame,
     contract: dict[str, Any],
-    mask_pii_samples: bool = False,
+    mask_pii_samples: bool = True,
+    quarantine_rows: int | None = None,
 ) -> dict[str, Any]:
-    """Valida um Polars DataFrame contra um contrato e retorna um relatório estruturado."""
+    """Valida um Polars DataFrame contra um contrato com score ponderado e amostras PII mascaradas por padrão."""
     started = time.perf_counter()
 
     schema_specs: list[dict[str, Any]] = contract.get("schema", [])
@@ -141,19 +171,34 @@ def validate_dataframe(
         actual_type = map_polars_dtype(series.dtype)
         expected_type = spec.get("type", "string")
 
+        # Tipo misto (coluna numérica contaminada por sentinelas textuais como 'ERROR'/'UNKNOWN')
+        if spec.get("mixed_numeric_sentinels") and actual_type == "string":
+            checks_total += 1
+            casted = df.select(_cast_numeric_string_expr(col_name, "float")).to_series()
+            bad_mask = series.is_not_null() & casted.is_null()
+            failed_rows = int(bad_mask.sum())
+            if failed_rows > 0:
+                bad_samples = series.filter(bad_mask).unique().head(5).to_list()
+                violations.append(
+                    {
+                        "column": col_name,
+                        "rule": "mixed_type",
+                        "severity": "error",
+                        "message": f"Coluna numérica contaminada por {failed_rows} valores textuais/sentinelas inválidos",
+                        "failed_rows": failed_rows,
+                        "samples": _safe_samples(bad_samples, spec),
+                    }
+                )
+            else:
+                checks_passed += 1
+
         checks_total += 1
         type_ok = _types_compatible(expected_type, actual_type)
         if not type_ok:
             bad_samples: list[Any] = []
             failed_rows = row_count
             if actual_type == "string" and expected_type in {"integer", "float"}:
-                normalized = (
-                    series.str.strip_chars().str.replace_all(r"\.", "").str.replace(",", ".")
-                    if expected_type == "float"
-                    else series.str.strip_chars()
-                )
-                target_pl = pl.Int64 if expected_type == "integer" else pl.Float64
-                casted = normalized.cast(target_pl, strict=False)
+                casted = df.select(_cast_numeric_string_expr(col_name, expected_type)).to_series()
                 bad_mask = series.is_not_null() & casted.is_null()
                 failed_rows = int(bad_mask.sum())
                 bad_samples = series.filter(bad_mask).head(5).to_list()
@@ -177,7 +222,8 @@ def validate_dataframe(
         nullable = bool(spec.get("nullable", True))
         max_null_ratio = float(spec.get("max_null_ratio", 1.0 if nullable else 0.0))
 
-        if (not nullable and null_count > 0) or (null_ratio > max_null_ratio + 1e-9):
+        # Tolerância 1e-5 evita falso positivo de ponto flutuante (0.2% > 0.2%)
+        if (not nullable and null_count > 0) or (null_ratio > max_null_ratio + 1e-5):
             violations.append(
                 {
                     "column": col_name,
@@ -199,13 +245,14 @@ def validate_dataframe(
             dup_mask = series.is_not_null() & series.is_duplicated()
             dup_rows = int(dup_mask.sum())
             if dup_rows > 0:
+                n_distinct = series.drop_nulls().n_unique()
                 dup_samples = series.filter(dup_mask).unique().head(5).to_list()
                 violations.append(
                     {
                         "column": col_name,
                         "rule": "unique",
                         "severity": "error",
-                        "message": f"Valores duplicados encontrados ({dup_rows} linhas envolvidas em colisão)",
+                        "message": f"Valores duplicados: {dup_rows} linhas em colisão ({n_distinct} distintos em {row_count} linhas)",
                         "failed_rows": dup_rows,
                         "samples": _safe_samples(dup_samples, spec),
                     }
@@ -251,19 +298,37 @@ def validate_dataframe(
                 else:
                     checks_passed += 1
 
-        if "regex" in spec:
+        # Datas reais (calendário) ou regex customizada
+        if spec.get("date_format") and actual_type == "string":
+            checks_total += 1
+            bad_mask = df.select(_date_invalid_expr(col_name, str(spec["date_format"]))).to_series()
+            bad_count = int(bad_mask.sum())
+            if bad_count > 0:
+                bad_samples = series.filter(bad_mask).unique().head(5).to_list()
+                violations.append(
+                    {
+                        "column": col_name,
+                        "rule": "date_format",
+                        "severity": "error",
+                        "message": f"{bad_count} datas inválidas no calendário ({spec['date_format']})",
+                        "failed_rows": bad_count,
+                        "samples": _safe_samples(bad_samples, spec),
+                    }
+                )
+            else:
+                checks_passed += 1
+        elif "regex" in spec:
             checks_total += 1
             pattern = str(spec["regex"])
             str_series = series.drop_nulls().cast(pl.String).str.strip_chars()
             bad_regex = str_series.filter(~str_series.str.contains(pattern))
             if bad_regex.len() > 0:
-                fmt_hint = f" ({spec['date_format']})" if spec.get("date_format") else ""
                 violations.append(
                     {
                         "column": col_name,
                         "rule": "regex",
                         "severity": "error",
-                        "message": f"{bad_regex.len()} linhas não correspondem ao padrão esperado{fmt_hint}",
+                        "message": f"{bad_regex.len()} linhas não correspondem ao padrão esperado",
                         "failed_rows": bad_regex.len(),
                         "samples": _safe_samples(bad_regex.unique().head(5).to_list(), spec),
                     }
@@ -296,18 +361,18 @@ def validate_dataframe(
     elapsed_ms = round((time.perf_counter() - started) * 1000, 2)
     has_errors = any(v["severity"] == "error" for v in violations)
 
-    # Data Lighthouse Score (0-100) dividido em 4 pilares de 25 pontos
+    # Data Lighthouse Score (0-100) ponderado por regras + volume real afetado
     schema_pts = 25
     if missing_columns:
         schema_pts = 0
     else:
-        type_errors = sum(1 for v in violations if v["rule"] == "type")
+        type_errors = sum(1 for v in violations if v["rule"] in {"type", "mixed_type"})
         schema_pts = max(0, 25 - (type_errors * 10) - (5 if extra_columns and not allow_extra else 0))
 
     null_errors = sum(1 for v in violations if v["rule"] == "nullability")
     completeness_pts = max(0, 25 - null_errors * 8)
 
-    rule_errors = sum(1 for v in violations if v["rule"] in {"unique", "min", "allowed_values", "regex"})
+    rule_errors = sum(1 for v in violations if v["rule"] in {"unique", "min", "allowed_values", "regex", "date_format"})
     rule_warns = sum(1 for v in violations if v["rule"] == "max")
     rules_pts = max(0, 25 - rule_errors * 6 - rule_warns * 2)
 
@@ -323,7 +388,19 @@ def validate_dataframe(
     )
     lgpd_pts = max(0, 25 - pii_violated * 8)
 
-    total_score = schema_pts + completeness_pts + rules_pts + lgpd_pts
+    raw_score = schema_pts + completeness_pts + rules_pts + lgpd_pts
+
+    # Ponderação volumétrica: evita Grade A/B quando grande parte das linhas falhou
+    if row_count > 0:
+        max_failed = max((int(v.get("failed_rows", 0)) for v in violations if v["severity"] == "error"), default=0)
+        eff_rejected = max(quarantine_rows or 0, max_failed)
+        reject_ratio = min(1.0, eff_rejected / row_count)
+        # Se >50% das linhas foram rejeitadas, teto proporcional (ex: 100% rejeitadas -> máx 35/100)
+        volume_cap = int(round(100 - (reject_ratio * 65)))
+        total_score = min(raw_score, volume_cap)
+    else:
+        total_score = raw_score
+
     if total_score >= 90:
         grade = "A"
     elif total_score >= 75:
@@ -382,7 +459,6 @@ def quarantine_dataframe(
     expected_cols = [spec["name"] for spec in contract.get("schema", [])]
     missing_cols = [c for c in expected_cols if c not in actual_cols]
 
-    # Se faltam colunas obrigatórias, nenhuma linha pode ser considerada válida
     if missing_cols:
         msg = f"colunas obrigatórias ausentes: {', '.join(missing_cols)}"
         return df.head(0), df.with_columns(pl.lit(msg).alias(reason_col_name))
@@ -397,14 +473,21 @@ def quarantine_dataframe(
         expected_type = spec.get("type", "string")
         type_ok = _types_compatible(expected_type, actual_type)
 
-        # Nulos/NaN proibidos ou acima do teto
+        if spec.get("mixed_numeric_sentinels") and actual_type == "string":
+            bad_cast = pl.col(col_name).is_not_null() & _cast_numeric_string_expr(col_name, "float").is_null()
+            reason_exprs.append(
+                pl.when(bad_cast)
+                .then(pl.lit(f"{col_name}: valor textual/sentinela em coluna numérica"))
+                .otherwise(pl.lit(None))
+            )
+
         is_missing_expr = pl.col(col_name).is_null() | pl.col(col_name).is_nan() if series.dtype.is_float() else pl.col(col_name).is_null()
         nan_count = int(series.is_nan().sum()) if series.dtype.is_float() else 0
         null_ratio = (series.null_count() + nan_count) / row_count
         nullable = bool(spec.get("nullable", True))
         max_null_ratio = float(spec.get("max_null_ratio", 1.0 if nullable else 0.0))
 
-        if not nullable or (null_ratio > max_null_ratio + 1e-9):
+        if not nullable or (null_ratio > max_null_ratio + 1e-5):
             reason_exprs.append(
                 pl.when(is_missing_expr)
                 .then(pl.lit(f"{col_name}: nulo/NaN não permitido"))
@@ -421,13 +504,7 @@ def quarantine_dataframe(
 
         if not type_ok:
             if actual_type == "string" and expected_type in {"integer", "float"}:
-                norm_expr = (
-                    pl.col(col_name).str.strip_chars().str.replace_all(r"\.", "").str.replace(",", ".")
-                    if expected_type == "float"
-                    else pl.col(col_name).str.strip_chars()
-                )
-                target_pl = pl.Int64 if expected_type == "integer" else pl.Float64
-                bad_cast = pl.col(col_name).is_not_null() & norm_expr.cast(target_pl, strict=False).is_null()
+                bad_cast = pl.col(col_name).is_not_null() & _cast_numeric_string_expr(col_name, expected_type).is_null()
                 reason_exprs.append(
                     pl.when(bad_cast)
                     .then(pl.lit(f"{col_name}: tipo inválido (esperado {expected_type})"))
@@ -445,13 +522,18 @@ def quarantine_dataframe(
                 .otherwise(pl.lit(None))
             )
 
-        if "regex" in spec:
+        if spec.get("date_format") and actual_type == "string":
+            reason_exprs.append(
+                pl.when(_date_invalid_expr(col_name, str(spec["date_format"])))
+                .then(pl.lit(f"{col_name}: data inválida ({spec['date_format']})"))
+                .otherwise(pl.lit(None))
+            )
+        elif "regex" in spec:
             pattern = str(spec["regex"])
-            fmt_hint = f" ({spec['date_format']})" if spec.get("date_format") else ""
             bad_rx = pl.col(col_name).is_not_null() & ~pl.col(col_name).cast(pl.String).str.strip_chars().str.contains(pattern)
             reason_exprs.append(
                 pl.when(bad_rx)
-                .then(pl.lit(f"{col_name}: formato inválido{fmt_hint}"))
+                .then(pl.lit(f"{col_name}: formato inválido"))
                 .otherwise(pl.lit(None))
             )
 
@@ -479,26 +561,39 @@ def audit_single_file(
     df: pl.DataFrame,
     inferred_contract: dict[str, Any],
 ) -> tuple[dict[str, Any], pl.DataFrame, pl.DataFrame]:
-    """Executa auditoria intrínseca de 1 único arquivo (Data Health Score + Quarentena imediatos)."""
-    from copy import deepcopy
-
+    """Auditoria intrínseca de 1 único arquivo sem falsos positivos em FKs ou colunas categóricas."""
     strict_contract = deepcopy(inferred_contract)
-    pk_tokens = ("id", "num_", "nro_", "ispb", "aih", "codigo", "code", "pedido")
     non_neg_tokens = ("valor", "preco", "preço", "total", "dias", "qtd", "quantidade", "amount", "price")
+    row_count = df.height
 
     for spec in strict_contract.get("schema", []):
-        lname = spec["name"].lower()
-        # Chaves e colunas PII não deveriam vir nulas
-        if spec.get("pii") or any(t in lname for t in pk_tokens):
+        col_name = spec["name"]
+        lname = col_name.lower()
+        is_pk = is_primary_key_name(col_name)
+
+        # Só exige unicidade automaticamente quando o nome for PK real E a cardinalidade observada já for >= 95%
+        # (evita falso positivo em FKs de tabelas fato como order_id/product_id no Olist ou ZipCode!)
+        if (
+            is_pk
+            and spec.get("type") in {"string", "integer"}
+            and row_count >= 5
+            and col_name in df.columns
+        ):
+            s = df[col_name].drop_nulls()
+            if s.len() > 0 and (s.n_unique() / s.len()) >= 0.95:
+                spec["unique"] = True
+                spec["nullable"] = False
+                spec["max_null_ratio"] = 0.0
+
+        # Colunas PII críticas (CPF/CNPJ/email/SSN) não deveriam vir nulas
+        if spec.get("pii") in {"cpf", "cnpj", "email", "ssn"}:
             spec["nullable"] = False
             spec["max_null_ratio"] = 0.0
-        # Chaves primárias explícitas (string/int) não deveriam duplicar
-        if spec.get("type") in {"string", "integer"} and any(t in lname for t in pk_tokens):
-            spec["unique"] = True
+
         # Métricas financeiras/duração não deveriam ser negativas
         if spec.get("type") in {"integer", "float"} and any(t in lname for t in non_neg_tokens):
             spec["min"] = 0
 
-    report = validate_dataframe(df, strict_contract)
     valid_df, q_df = quarantine_dataframe(df, strict_contract)
+    report = validate_dataframe(df, strict_contract, mask_pii_samples=True, quarantine_rows=q_df.height)
     return report, valid_df, q_df

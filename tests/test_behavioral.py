@@ -118,7 +118,7 @@ def test_behavior_4_br_dates_regex_and_lgpd_sensitive_masking() -> None:
     )
     rep = validate_dataframe(bad, contract)
     assert rep["status"] == "failed"
-    assert any(v["rule"] == "regex" and "32/13/2026" in v["samples"] for v in rep["violations"])
+    assert any(v["rule"] == "date_format" and "32/13/2026" in v["samples"] for v in rep["violations"])
 
     v_df, q_df = quarantine_dataframe(bad, contract)
     assert v_df.height == 1 and q_df.height == 1

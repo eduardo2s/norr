@@ -121,26 +121,93 @@ def _normalize_br_decimals(df: pl.DataFrame) -> pl.DataFrame:
     return df.select(exprs) if changed else df
 
 
+def _read_csv_path_resilient(file_path: Path, normalize_br: bool = True) -> pl.DataFrame:
+    """Lê CSV direto do disco detectando encoding/separador apenas nos primeiros 256 KB (sem triplicar RAM)."""
+    with file_path.open("rb") as fh:
+        head_bytes = fh.read(256 * 1024)
+
+    text_head, enc = _decode_csv_bytes(head_bytes)
+    sep = _detect_separator(text_head)
+
+    if enc in ("utf-8", "utf-8-sig"):
+        df = pl.read_csv(
+            file_path,
+            separator=sep,
+            encoding="utf8",
+            infer_schema_length=10_000,
+            ignore_errors=False,
+            truncate_ragged_lines=True,
+        )
+    elif enc == "latin-1":
+        df = pl.read_csv(
+            file_path,
+            separator=sep,
+            encoding="utf8-lossy" if False else "latin1",
+            infer_schema_length=10_000,
+            ignore_errors=False,
+            truncate_ragged_lines=True,
+        )
+    else:
+        # cp1252: tenta latin1 nativo do Polars (zero cópia extra); fallback só se falhar
+        try:
+            df = pl.read_csv(
+                file_path,
+                separator=sep,
+                encoding="latin1",
+                infer_schema_length=10_000,
+                ignore_errors=False,
+                truncate_ragged_lines=True,
+            )
+        except Exception:
+            text_full, _ = _decode_csv_bytes(file_path.read_bytes())
+            df = pl.read_csv(
+                io.BytesIO(text_full.encode("utf-8")),
+                separator=sep,
+                infer_schema_length=10_000,
+                ignore_errors=False,
+                truncate_ragged_lines=True,
+            )
+
+    if normalize_br:
+        df = _normalize_br_decimals(df)
+    return df
+
+
 def _read_csv_resilient(raw: bytes, normalize_br: bool = True) -> pl.DataFrame:
-    """Lê CSV lidando com encoding latin-1/cp1252, separador ';', BOM e decimais BR."""
-    text, _enc = _decode_csv_bytes(raw)
-    sep = _detect_separator(text)
-    df = pl.read_csv(
-        io.BytesIO(text.encode("utf-8")),
-        separator=sep,
-        infer_schema_length=10_000,
-        ignore_errors=False,
-        truncate_ragged_lines=True,
-    )
+    """Lê CSV em memória (uploads/URLs) lidando com encoding latin-1/cp1252, separador ';', BOM e decimais BR."""
+    text_head, enc = _decode_csv_bytes(raw[: 256 * 1024])
+    sep = _detect_separator(text_head)
+    if enc in ("utf-8", "utf-8-sig"):
+        df = pl.read_csv(
+            io.BytesIO(raw),
+            separator=sep,
+            encoding="utf8",
+            infer_schema_length=10_000,
+            ignore_errors=False,
+            truncate_ragged_lines=True,
+        )
+    else:
+        text, _ = _decode_csv_bytes(raw)
+        df = pl.read_csv(
+            io.BytesIO(text.encode("utf-8")),
+            separator=sep,
+            infer_schema_length=10_000,
+            ignore_errors=False,
+            truncate_ragged_lines=True,
+        )
     if normalize_br:
         df = _normalize_br_decimals(df)
     return df
 
 
 def _read_json_resilient(raw: bytes) -> pl.DataFrame:
-    """Lê JSON (lista de objetos, objeto único ou resposta envelopada) em DataFrame Polars."""
-    text, _ = _decode_csv_bytes(raw)
-    parsed = json.loads(text)
+    """Lê JSON (lista, objeto, envelope) com fallback automático para NDJSON / JSON Lines."""
+    try:
+        text, _ = _decode_csv_bytes(raw)
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        return pl.read_ndjson(io.BytesIO(raw))
+
     if isinstance(parsed, list):
         return pl.from_dicts(parsed, infer_schema_length=10_000)
     if isinstance(parsed, dict):
@@ -214,11 +281,14 @@ def load_dataframe(
 
     ext = file_path.suffix.lower()
     if ext == ".csv":
-        return _read_csv_resilient(file_path.read_bytes(), normalize_br=normalize_br)
+        return _read_csv_path_resilient(file_path, normalize_br=normalize_br)
     if ext in {".parquet", ".pq"}:
         return pl.read_parquet(file_path)
     if ext == ".json":
-        return _read_json_resilient(file_path.read_bytes())
+        try:
+            return _read_json_resilient(file_path.read_bytes())
+        except Exception:
+            return pl.read_ndjson(file_path)
     if ext in {".ndjson", ".jsonl"}:
         return pl.read_ndjson(file_path)
     if ext == ".xlsx":

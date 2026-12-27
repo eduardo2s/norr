@@ -47,7 +47,13 @@ Got a messy CSV (`;`, `latin-1`, comma decimals), a broken Excel sheet, or a mul
 
 ## Quick install
 
+Requires Python 3.11+. We recommend installing via [uv](https://docs.astral.sh/uv/getting-started/installation/):
+
 ```bash
+# Install uv (if you don't have it yet)
+# Linux / macOS: curl -LsSf https://astral.sh/uv/install.sh | sh
+# Windows (PowerShell): winget install --id=astral-sh.uv -e
+
 # Recommended (via uv)
 uv tool install norr
 
@@ -93,12 +99,20 @@ Exposes 4 governed JSON-RPC tools over `stdio`: `get_contract`, `diff_contract`,
 
 ## Local development
 
+Requires [uv](https://docs.astral.sh/uv/getting-started/installation/) (`curl -LsSf https://astral.sh/uv/install.sh | sh` on Linux/macOS, or `winget install --id=astral-sh.uv -e` on Windows).
+
 ```bash
 git clone https://github.com/eduardo2s/norr.git
 cd norr
 uv sync --python 3.12 --extra dev
 uv run python examples/fetch_public_demos.py
 uv run pytest -v
+
+# Start the local Web Portal (open http://127.0.0.1:8000)
+uv run norr ui
+
+# Or run the CLI directly from the local environment
+uv run norr --help
 ```
 
 ---

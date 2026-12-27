@@ -19,6 +19,12 @@ FORBIDDEN_SQL_RE = re.compile(
     r"\b(copy|attach|detach|install|load|pragma|set|call|export|import|create|drop|alter|insert|update|delete)\b",
     re.IGNORECASE,
 )
+_SQL_QUOTED_RE = re.compile(r"'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"")
+
+
+def _strip_sql_literals(sql: str) -> str:
+    """Remove literais de string e identificadores entre aspas antes de checar comandos proibidos."""
+    return _SQL_QUOTED_RE.sub(" ", sql)
 
 
 def _quote_ident(name: str) -> str:
@@ -54,8 +60,8 @@ def run_sql(df: pl.DataFrame, sql: str, limit: int = 200) -> dict[str, Any]:
         if len(stmts) != 1:
             raise ValueError("Apenas uma única instrução SQL por consulta é permitida.")
 
-        # Bloqueia comandos administrativos ou de escrita
-        if FORBIDDEN_SQL_RE.search(cleaned):
+        # Bloqueia comandos administrativos ou de escrita fora de literais/identificadores
+        if FORBIDDEN_SQL_RE.search(_strip_sql_literals(cleaned)):
             raise ValueError("Comando SQL não permitido em modo somente leitura.")
 
         con.register("data", df.to_arrow())
