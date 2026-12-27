@@ -16,6 +16,10 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-475569" alt="License MIT" /></a>
 </p>
 
+<p align="center">
+  <img src="assets/norr-demo.gif" alt="Demonstração do Norr: check, diff e Portal Web local" width="860" />
+</p>
+
 ---
 
 ## Por que o Norr existe?
