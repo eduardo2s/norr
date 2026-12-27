@@ -461,6 +461,14 @@
       font-size: 0.75rem; font-weight: 700; padding: 6px 10px; min-height: 36px; cursor: pointer;
     }
     .lang-btn[aria-pressed="true"] { background: var(--ink); color: #ffffff; }
+    .file-picker {
+      display: flex; align-items: center; gap: 12px; flex: 1 1 320px; min-height: 48px;
+      padding: 6px 12px; border: 1px dashed var(--border-strong); border-radius: 10px;
+      background: var(--bg); cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .file-picker:hover { border-color: var(--accent); background: #f8fafc; }
+    .file-picker-name { font-size: 0.85rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .file-picker-name.has-file { color: var(--ink); font-weight: 600; }
 
     @media (max-width: 780px) {
       header { position: static; }
@@ -592,8 +600,11 @@
       <div id="panelBatch" class="stack hidden" role="tabpanel">
         <p class="muted" data-i18n="batch_desc">Compare uma remessa mais recente contra o contrato ativo da base e atualize a nota e a quarentena.</p>
         <div class="field-row">
-          <label class="sr-only" for="fileBatch">Novo lote</label>
-          <input type="file" id="fileBatch" accept=".csv,.parquet,.pq,.json,.ndjson,.jsonl,.xlsx" />
+          <label class="file-picker" for="fileBatch">
+            <input type="file" id="fileBatch" class="sr-only" accept=".csv,.parquet,.pq,.json,.ndjson,.jsonl,.xlsx" />
+            <span class="btn" data-i18n="dz_btn">Escolher arquivo</span>
+            <span class="file-picker-name" id="fileBatchName" data-i18n="no_file">Nenhum arquivo selecionado</span>
+          </label>
           <button type="button" class="btn btn-primary" id="btnCheck" data-i18n="tab_batch">Validar Novo Lote</button>
         </div>
       </div>
@@ -602,7 +613,11 @@
       <div id="panelContract" class="stack hidden" role="tabpanel">
         <div class="field-row">
           <label for="fileContractYaml" style="font-weight:600;font-size:0.86rem;" data-i18n="import_yaml_lbl">Importar contrato YAML (Norr ou ODCS v3):</label>
-          <input type="file" id="fileContractYaml" accept=".yaml,.yml" />
+          <label class="file-picker" for="fileContractYaml">
+            <input type="file" id="fileContractYaml" class="sr-only" accept=".yaml,.yml" />
+            <span class="btn" data-i18n="dz_btn">Escolher arquivo</span>
+            <span class="file-picker-name" id="fileContractYamlName" data-i18n="no_file">Nenhum arquivo selecionado</span>
+          </label>
           <button type="button" class="btn" id="btnUploadContract" data-i18n="btn_import_diff">Importar &amp; Comparar</button>
           <a class="btn btn-ghost" href="/api/contract/odcs.yaml" download data-i18n="btn_export_odcs">↓ Exportar ODCS v3</a>
         </div>
@@ -741,6 +756,7 @@
         dz_strong: "Arraste seu CSV, Excel ou Parquet aqui",
         dz_sub: "ou clique para escolher um arquivo do computador (até 100 MB)",
         dz_btn: "Escolher arquivo",
+        no_file: "Nenhum arquivo selecionado",
         url_summary: "Ou carregar de uma URL pública (ex: BrasilAPI JSON / CSV remoto)",
         load_url: "Carregar URL",
         btn_clean_csv: "↓ CSV Limpo",
@@ -791,6 +807,7 @@
         dz_strong: "Drop your CSV, Excel, or Parquet file here",
         dz_sub: "or click to choose a file from your computer (up to 100 MB)",
         dz_btn: "Choose file",
+        no_file: "No file selected",
         url_summary: "Or load from a public URL (e.g. BrasilAPI JSON / remote CSV)",
         load_url: "Load URL",
         btn_clean_csv: "↓ Clean CSV",
@@ -855,6 +872,26 @@
     }
     document.querySelectorAll(".lang-btn").forEach((b) => b.addEventListener("click", () => applyUiLang(b.dataset.lang)));
     applyUiLang(uiLang);
+
+    function bindFilePicker(inputId, labelId) {
+      const inp = $(inputId);
+      const lbl = $(labelId);
+      if (!inp || !lbl) return;
+      inp.addEventListener("change", () => {
+        const f = inp.files?.[0];
+        if (f) {
+          lbl.textContent = f.name;
+          lbl.classList.add("has-file");
+          lbl.removeAttribute("data-i18n");
+        } else {
+          lbl.setAttribute("data-i18n", "no_file");
+          lbl.textContent = UI_I18N[uiLang].no_file;
+          lbl.classList.remove("has-file");
+        }
+      });
+    }
+    bindFilePicker("fileBatch", "fileBatchName");
+    bindFilePicker("fileContractYaml", "fileContractYamlName");
 
     function escapeHtml(value) {
       return String(value ?? "")
