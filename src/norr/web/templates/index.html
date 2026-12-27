@@ -505,8 +505,8 @@
     <!-- SEGUNDO 0: Dropzone único (colapsa para 1 linha após carregar resultado) -->
     <section class="card" id="dropCard">
       <div class="drop-compact-bar">
-        <span class="muted">Arquivo ativo: <strong id="compactFileName" style="color:var(--ink);"></strong></span>
-        <button type="button" class="btn btn-ghost" id="btnToggleDrop">Trocar arquivo</button>
+        <span class="muted"><span data-i18n="active_file">Arquivo ativo:</span> <strong id="compactFileName" style="color:var(--ink);"></strong></span>
+        <button type="button" class="btn btn-ghost" id="btnToggleDrop" data-i18n="change_file">Trocar arquivo</button>
       </div>
 
       <div class="drop-expanded stack">
@@ -523,11 +523,11 @@
         </div>
 
         <details class="url-details">
-          <summary>Ou carregar de uma URL pública (ex: BrasilAPI JSON / CSV remoto)</summary>
+          <summary data-i18n="url_summary">Ou carregar de uma URL pública (ex: BrasilAPI JSON / CSV remoto)</summary>
           <div class="field-row" style="margin-top:10px;">
             <label class="sr-only" for="urlBase">URL pública</label>
             <input type="url" id="urlBase" value="https://brasilapi.com.br/api/banks/v1" placeholder="https://brasilapi.com.br/api/banks/v1" />
-            <button type="button" class="btn" id="btnInitUrl">Carregar URL</button>
+            <button type="button" class="btn" id="btnInitUrl" data-i18n="load_url">Carregar URL</button>
           </div>
         </details>
       </div>
@@ -551,14 +551,14 @@
       <!-- Barra única e limpa: apenas CSV Limpo + Quarentena com cor semântica; demais ações discretas -->
       <div class="actions-bar">
         <div class="actions-group">
-          <a class="btn btn-ok" href="/api/quarantine/valid.csv" download>↓ CSV Limpo</a>
+          <a class="btn btn-ok" href="/api/quarantine/valid.csv" download data-i18n="btn_clean_csv">↓ CSV Limpo</a>
           <a class="btn btn-err" id="btnDownloadQuarantine" href="/api/quarantine/errors.csv" download>↓ Quarentena</a>
         </div>
         <div class="actions-group">
-          <a class="btn" href="/api/report.html" download>↓ Dossiê HTML</a>
-          <a class="btn btn-ghost" href="/api/report.html?inline=1" target="_blank" rel="noopener">Visualizar</a>
-          <button type="button" class="btn btn-ghost" id="btnOpenYaml">Editar YAML</button>
-          <button type="button" class="btn btn-ghost" id="btnCopyCli">Copiar CLI</button>
+          <a class="btn" href="/api/report.html" download data-i18n="btn_html">↓ Dossiê HTML</a>
+          <a class="btn btn-ghost" href="/api/report.html?inline=1" target="_blank" rel="noopener" data-i18n="btn_preview">Visualizar</a>
+          <button type="button" class="btn btn-ghost" id="btnOpenYaml" data-i18n="btn_edit_yaml">Editar YAML</button>
+          <button type="button" class="btn btn-ghost" id="btnCopyCli" data-i18n="btn_copy_cli">Copiar CLI</button>
         </div>
       </div>
 
@@ -566,7 +566,7 @@
         <button type="button" class="tab-btn" role="tab" aria-selected="true" data-panel="panelViolations" data-i18n="tab_violations">Violações</button>
         <button type="button" class="tab-btn" role="tab" aria-selected="false" data-panel="panelBatch" data-i18n="tab_batch">Validar Novo Lote</button>
         <button type="button" class="tab-btn" role="tab" aria-selected="false" data-panel="panelContract" data-i18n="tab_contract">Contrato &amp; Diff</button>
-        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-panel="panelDuck">DuckDB + LGPD</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-panel="panelDuck" data-i18n="tab_duck">DuckDB + LGPD</button>
         <button type="button" class="tab-btn" role="tab" aria-selected="false" data-panel="panelMcp">MCP</button>
       </div>
 
@@ -577,10 +577,10 @@
           <table>
             <thead>
               <tr>
-                <th scope="col">Nível</th>
-                <th scope="col">Coluna &amp; Regra</th>
-                <th scope="col">Detalhes</th>
-                <th scope="col">Amostras</th>
+                <th scope="col" data-i18n="th_level">Nível</th>
+                <th scope="col" data-i18n="th_col_rule">Coluna &amp; Regra</th>
+                <th scope="col" data-i18n="th_details">Detalhes</th>
+                <th scope="col" data-i18n="th_samples">Amostras</th>
               </tr>
             </thead>
             <tbody id="violationRows"></tbody>
@@ -590,38 +590,38 @@
 
       <!-- Painel 2: Validar novo lote contra o contrato ativo -->
       <div id="panelBatch" class="stack hidden" role="tabpanel">
-        <p class="muted">Compare uma remessa mais recente contra o contrato ativo da base e atualize a nota e a quarentena.</p>
+        <p class="muted" data-i18n="batch_desc">Compare uma remessa mais recente contra o contrato ativo da base e atualize a nota e a quarentena.</p>
         <div class="field-row">
           <label class="sr-only" for="fileBatch">Novo lote</label>
           <input type="file" id="fileBatch" accept=".csv,.parquet,.pq,.json,.ndjson,.jsonl,.xlsx" />
-          <button type="button" class="btn btn-primary" id="btnCheck">Validar Novo Lote</button>
+          <button type="button" class="btn btn-primary" id="btnCheck" data-i18n="tab_batch">Validar Novo Lote</button>
         </div>
       </div>
 
       <!-- Painel 3: Contrato & Diff YAML (suporta Norr + ODCS v3) -->
       <div id="panelContract" class="stack hidden" role="tabpanel">
         <div class="field-row">
-          <label for="fileContractYaml" style="font-weight:600;font-size:0.86rem;">Importar contrato YAML (Norr ou ODCS v3):</label>
+          <label for="fileContractYaml" style="font-weight:600;font-size:0.86rem;" data-i18n="import_yaml_lbl">Importar contrato YAML (Norr ou ODCS v3):</label>
           <input type="file" id="fileContractYaml" accept=".yaml,.yml" />
-          <button type="button" class="btn" id="btnUploadContract">Importar &amp; Comparar</button>
-          <a class="btn btn-ghost" href="/api/contract/odcs.yaml" download>↓ Exportar ODCS v3</a>
+          <button type="button" class="btn" id="btnUploadContract" data-i18n="btn_import_diff">Importar &amp; Comparar</button>
+          <a class="btn btn-ghost" href="/api/contract/odcs.yaml" download data-i18n="btn_export_odcs">↓ Exportar ODCS v3</a>
         </div>
 
         <div id="contractDiffArea" class="stack hidden">
           <div class="card-head">
-            <h3>Auditoria de Contrato: Seu Contrato vs. Realidade Inferida</h3>
+            <h3 data-i18n="diff_title">Auditoria de Contrato: Seu Contrato vs. Realidade Inferida</h3>
             <span id="diffBadge" class="pill"></span>
           </div>
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th scope="col">Nível</th>
-                  <th scope="col">Coluna</th>
-                  <th scope="col">Campo</th>
-                  <th scope="col">Declarado</th>
-                  <th scope="col">Norr Inferiu</th>
-                  <th scope="col">Observação</th>
+                  <th scope="col" data-i18n="th_level">Nível</th>
+                  <th scope="col" data-i18n="th_col">Coluna</th>
+                  <th scope="col" data-i18n="th_field">Campo</th>
+                  <th scope="col" data-i18n="th_declared">Declarado</th>
+                  <th scope="col" data-i18n="th_inferred">Norr Inferiu</th>
+                  <th scope="col" data-i18n="th_note">Observação</th>
                 </tr>
               </thead>
               <tbody id="diffRows"></tbody>
@@ -633,10 +633,10 @@
           <table>
             <thead>
               <tr>
-                <th scope="col">Coluna</th>
-                <th scope="col">Tipo</th>
-                <th scope="col">Regras Inferidas</th>
-                <th scope="col">LGPD / PII</th>
+                <th scope="col" data-i18n="th_col">Coluna</th>
+                <th scope="col" data-i18n="th_type">Tipo</th>
+                <th scope="col" data-i18n="th_rules">Regras Inferidas</th>
+                <th scope="col" data-i18n="th_pii">LGPD / PII</th>
               </tr>
             </thead>
             <tbody id="contractRows"></tbody>
@@ -647,11 +647,11 @@
       <!-- Painel 4: DuckDB + LGPD -->
       <div id="panelDuck" class="stack hidden" role="tabpanel">
         <div class="card-head">
-          <p class="muted">Consulte via SQL DuckDB (tabela <code>data</code>) ou pergunte em português com pseudonimização automática.</p>
+          <p class="muted" data-i18n="duck_desc">Consulte via SQL DuckDB (tabela <code>data</code>) ou pergunte em português com pseudonimização automática.</p>
           <div class="field-row">
             <label class="toggle" for="chkMaskPii">
               <input type="checkbox" id="chkMaskPii" checked />
-              Pseudonimizar PII / Sensíveis (LGPD)
+              <span data-i18n="duck_mask">Pseudonimizar PII / Sensíveis (LGPD)</span>
             </label>
             <span id="askMode" class="pill pill-info hidden"></span>
           </div>
@@ -660,12 +660,12 @@
         <div class="field-row">
           <label class="sr-only" for="askTarget">Dataset alvo</label>
           <select id="askTarget" style="flex:1 1 180px;max-width:230px;">
-            <option value="baseline">Dataset Base</option>
-            <option value="batch">Último Lote Validado</option>
+            <option value="baseline" data-i18n="opt_baseline">Dataset Base</option>
+            <option value="batch" data-i18n="opt_batch">Último Lote Validado</option>
           </select>
           <label class="sr-only" for="askInput">Pergunta ou SQL</label>
-          <input type="text" id="askInput" placeholder="Ex: resumo, nulos ou SELECT * FROM data LIMIT 10" />
-          <button type="button" class="btn btn-primary" id="btnAsk">Consultar</button>
+          <input type="text" id="askInput" data-i18n-placeholder="ask_placeholder" placeholder="Ex: resumo, nulos ou SELECT * FROM data LIMIT 10" />
+          <button type="button" class="btn btn-primary" id="btnAsk" data-i18n="btn_ask">Consultar</button>
         </div>
         <div id="askOutput" class="stack hidden">
           <pre class="code-block" id="askSql"></pre>
@@ -682,16 +682,16 @@
       <!-- Painel 5: MCP & Objetivo CRISP-DM -->
       <div id="panelMcp" class="stack hidden" role="tabpanel">
         <div>
-          <h3 style="margin-bottom:6px;">Objetivo de negócio para o Dossiê (opcional)</h3>
+          <h3 style="margin-bottom:6px;" data-i18n="goal_title">Objetivo de negócio para o Dossiê (opcional)</h3>
           <div class="field-row">
             <label class="sr-only" for="goalInput">Objetivo de negócio</label>
-            <input type="text" id="goalInput" placeholder="Ex: Auditar remessa mensal antes do faturamento" />
-            <button type="button" class="btn" id="btnSaveGoal">Salvar objetivo</button>
+            <input type="text" id="goalInput" data-i18n-placeholder="goal_placeholder" placeholder="Ex: Auditar remessa mensal antes do faturamento" />
+            <button type="button" class="btn" id="btnSaveGoal" data-i18n="btn_save_goal">Salvar objetivo</button>
           </div>
         </div>
         <div>
-          <h3 style="margin-bottom:6px;">Servidor MCP Local (Claude, Cursor, Antigravity)</h3>
-          <p class="muted" style="margin-bottom:8px;">Exponha contrato, diff e consultas DuckDB sandbox com mascaramento automático de PII e dados sensíveis:</p>
+          <h3 style="margin-bottom:6px;" data-i18n="mcp_title">Servidor MCP Local (Claude, Cursor, Antigravity)</h3>
+          <p class="muted" style="margin-bottom:8px;" data-i18n="mcp_desc">Exponha contrato, diff e consultas DuckDB sandbox com mascaramento automático de PII e dados sensíveis:</p>
           <pre class="code-block" id="mcpSnippet">uv run norr mcp examples/data/datasus_sih_base.csv</pre>
         </div>
       </div>
@@ -734,29 +734,109 @@
       pt: {
         demo_label: "Testar demo:",
         demo_sales: "Vendas",
+        active_file: "Arquivo ativo:",
+        change_file: "Trocar arquivo",
         drop_title: "Arraste um arquivo e veja o Data Health Score em segundos",
         drop_desc: "Suporta CSV brasileiro (<code>;</code>, <code>latin-1</code>, vírgula decimal), Excel (<code>.xlsx</code>), Parquet e JSON — 100% offline.",
         dz_strong: "Arraste seu CSV, Excel ou Parquet aqui",
         dz_sub: "ou clique para escolher um arquivo do computador (até 100 MB)",
         dz_btn: "Escolher arquivo",
+        url_summary: "Ou carregar de uma URL pública (ex: BrasilAPI JSON / CSV remoto)",
+        load_url: "Carregar URL",
+        btn_clean_csv: "↓ CSV Limpo",
+        btn_html: "↓ Dossiê HTML",
+        btn_preview: "Visualizar",
+        btn_edit_yaml: "Editar YAML",
+        btn_copy_cli: "Copiar CLI",
         tab_violations: "Violações",
         tab_batch: "Validar Novo Lote",
         tab_contract: "Contrato & Diff",
+        tab_duck: "DuckDB + LGPD",
+        th_level: "Nível",
+        th_col_rule: "Coluna & Regra",
+        th_details: "Detalhes",
+        th_samples: "Amostras",
+        th_col: "Coluna",
+        th_field: "Campo",
+        th_declared: "Declarado",
+        th_inferred: "Norr Inferiu",
+        th_note: "Observação",
+        th_type: "Tipo",
+        th_rules: "Regras Inferidas",
+        th_pii: "LGPD / PII",
+        batch_desc: "Compare uma remessa mais recente contra o contrato ativo da base e atualize a nota e a quarentena.",
+        import_yaml_lbl: "Importar contrato YAML (Norr ou ODCS v3):",
+        btn_import_diff: "Importar & Comparar",
+        btn_export_odcs: "↓ Exportar ODCS v3",
+        diff_title: "Auditoria de Contrato: Seu Contrato vs. Realidade Inferida",
+        duck_desc: "Consulte via SQL DuckDB (tabela <code>data</code>) ou pergunte em linguagem natural com pseudonimização automática.",
+        duck_mask: "Pseudonimizar PII / Sensíveis (LGPD)",
+        opt_baseline: "Dataset Base",
+        opt_batch: "Último Lote Validado",
+        ask_placeholder: "Ex: resumo, nulos ou SELECT * FROM data LIMIT 10",
+        btn_ask: "Consultar",
+        goal_title: "Objetivo de negócio para o Dossiê (opcional)",
+        goal_placeholder: "Ex: Auditar remessa mensal antes do faturamento",
+        btn_save_goal: "Salvar objetivo",
+        mcp_title: "Servidor MCP Local (Claude, Cursor, Antigravity)",
+        mcp_desc: "Exponha contrato, diff e consultas DuckDB sandbox com mascaramento automático de PII e dados sensíveis:",
       },
       en: {
         demo_label: "Try demo:",
         demo_sales: "Sales",
+        active_file: "Active file:",
+        change_file: "Change file",
         drop_title: "Drop a data file and get its Data Health Score in seconds",
         drop_desc: "Supports messy CSVs (<code>;</code>, <code>latin-1</code>, comma decimals), Excel (<code>.xlsx</code>), Parquet, and JSON — 100% offline.",
         dz_strong: "Drop your CSV, Excel, or Parquet file here",
         dz_sub: "or click to choose a file from your computer (up to 100 MB)",
         dz_btn: "Choose file",
+        url_summary: "Or load from a public URL (e.g. BrasilAPI JSON / remote CSV)",
+        load_url: "Load URL",
+        btn_clean_csv: "↓ Clean CSV",
+        btn_html: "↓ HTML Dossier",
+        btn_preview: "Preview",
+        btn_edit_yaml: "Edit YAML",
+        btn_copy_cli: "Copy CLI",
         tab_violations: "Violations",
         tab_batch: "Validate New Batch",
         tab_contract: "Contract & Diff",
+        tab_duck: "DuckDB + PII Guard",
+        th_level: "Level",
+        th_col_rule: "Column & Rule",
+        th_details: "Details",
+        th_samples: "Samples",
+        th_col: "Column",
+        th_field: "Field",
+        th_declared: "Declared",
+        th_inferred: "Norr Inferred",
+        th_note: "Note",
+        th_type: "Type",
+        th_rules: "Inferred Rules",
+        th_pii: "PII / Privacy",
+        batch_desc: "Compare a newer batch against the active baseline contract and update the score and quarantine.",
+        import_yaml_lbl: "Import YAML contract (Norr or ODCS v3):",
+        btn_import_diff: "Import & Compare",
+        btn_export_odcs: "↓ Export ODCS v3",
+        diff_title: "Contract Audit: Your Contract vs. Inferred Reality",
+        duck_desc: "Query with DuckDB SQL (table <code>data</code>) or quick presets with automatic PII pseudonymization.",
+        duck_mask: "Pseudonymize PII / Sensitive (Privacy Guard)",
+        opt_baseline: "Baseline Dataset",
+        opt_batch: "Last Validated Batch",
+        ask_placeholder: "e.g. SELECT * FROM data LIMIT 10",
+        btn_ask: "Run Query",
+        goal_title: "Business goal for HTML Dossier (optional)",
+        goal_placeholder: "e.g. Audit monthly vendor feed before billing",
+        btn_save_goal: "Save goal",
+        mcp_title: "Local MCP Server (Claude, Cursor, Antigravity)",
+        mcp_desc: "Expose contract, diff, and read-only DuckDB sandbox queries with deterministic PII masking:",
       },
     };
+    let lastContractObj = null;
+    let lastScoreArgs = null;
     let uiLang = localStorage.getItem("norr_ui_lang") || (navigator.language?.toLowerCase().startsWith("pt") ? "pt" : "en");
+    const trUi = (pt, en) => (uiLang === "en" ? en : pt);
+
     function applyUiLang(lang) {
       uiLang = UI_I18N[lang] ? lang : "pt";
       localStorage.setItem("norr_ui_lang", uiLang);
@@ -765,7 +845,13 @@
         const val = UI_I18N[uiLang][el.dataset.i18n];
         if (val !== undefined) el.innerHTML = val;
       });
+      document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+        const val = UI_I18N[uiLang][el.dataset.i18nPlaceholder];
+        if (val !== undefined) el.setAttribute("placeholder", val);
+      });
       document.querySelectorAll(".lang-btn").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === uiLang)));
+      if (lastContractObj) renderDynamicChips(lastContractObj);
+      if (lastScoreArgs) renderCanonicalScore(...lastScoreArgs);
     }
     document.querySelectorAll(".lang-btn").forEach((b) => b.addEventListener("click", () => applyUiLang(b.dataset.lang)));
     applyUiLang(uiLang);
@@ -822,14 +908,17 @@
     tabBtns.forEach((b) => b.addEventListener("click", () => openPanel(b.dataset.panel)));
 
     function renderDynamicChips(contract) {
+      lastContractObj = contract;
       const chips = [
-        { label: "Resumo estatístico", q: "resumo" },
-        { label: "Contar nulos", q: "nulos" },
+        { label: trUi("Resumo estatístico", "Summary stats"), q: "resumo" },
+        { label: trUi("Contar nulos", "Count nulls"), q: "nulos" },
       ];
       const catCols = contract.schema.filter((c) => c.type === "string" && !c.pii && c.allowed_values).slice(0, 2);
-      for (const c of catCols) chips.push({ label: `Total por ${c.name}`, q: `total por ${c.name}` });
+      for (const c of catCols) {
+        chips.push({ label: trUi(`Total por ${c.name}`, `Total by ${c.name}`), q: `total por ${c.name}` });
+      }
       if (contract.schema.some((c) => c.type === "integer" || c.type === "float")) {
-        chips.push({ label: "Top 10 maiores", q: "top 10 maiores" });
+        chips.push({ label: trUi("Top 10 maiores", "Top 10 largest"), q: "top 10 maiores" });
       }
       const container = $("askChips");
       container.innerHTML = "";
@@ -885,10 +974,11 @@
     }
 
     function fmtInt(n) {
-      return Number(n ?? 0).toLocaleString("pt-BR");
+      return Number(n ?? 0).toLocaleString(uiLang === "en" ? "en-US" : "pt-BR");
     }
 
     function renderCanonicalScore(batchName, report, quarantine) {
+      lastScoreArgs = [batchName, report, quarantine];
       const s = report.summary;
       const sc = report.score;
       const p = sc.pillars;
@@ -896,36 +986,39 @@
       const isProfiling = report.mode === "profiling";
 
       const piiCount = Number(sc.pii_columns_detected || 0);
-      const piiLabel = piiCount === 1
-        ? "1 coluna PII/sensível monitorada"
-        : `${fmtInt(piiCount)} colunas PII/sensíveis monitoradas`;
+      const piiLabel = uiLang === "en"
+        ? (piiCount === 1 ? "1 PII/sensitive column monitored" : `${fmtInt(piiCount)} PII/sensitive columns monitored`)
+        : (piiCount === 1 ? "1 coluna PII/sensível monitorada" : `${fmtInt(piiCount)} colunas PII/sensíveis monitoradas`);
 
       $("resultTitle").textContent = `Data Health Score · ${batchName}`;
-      $("resultSubtitle").textContent = `${fmtInt(s.rows)} linhas auditadas em ${s.duration_ms} ms · ${piiLabel}`;
+      $("resultSubtitle").textContent = trUi(
+        `${fmtInt(s.rows)} linhas auditadas em ${s.duration_ms} ms · ${piiLabel}`,
+        `${fmtInt(s.rows)} rows audited in ${s.duration_ms} ms · ${piiLabel}`,
+      );
 
       const modeBadge = $("modeBadge");
       modeBadge.className = `pill ${isProfiling ? "pill-info" : "pill-warn"}`;
-      modeBadge.textContent = isProfiling ? "MODO PROFILING" : "CONTRATO FORMAL";
+      modeBadge.textContent = isProfiling ? trUi("MODO PROFILING", "PROFILING MODE") : trUi("CONTRATO FORMAL", "FORMAL CONTRACT");
       modeBadge.title = isProfiling
-        ? "Auditoria de 1 arquivo contra schema inferido: avisos não bloqueiam linhas até formalizar contrato."
-        : "Validação rigorosa contra contrato declarado.";
+        ? trUi("Auditoria de 1 arquivo contra schema inferido: avisos não bloqueiam linhas até formalizar contrato.", "Single-file profiling against inferred schema: warnings do not quarantine rows until a formal contract is set.")
+        : trUi("Validação rigorosa contra contrato declarado.", "Strict validation against declared contract.");
 
       const badge = $("checkBadge");
       badge.className = `pill ${passed ? "pill-ok" : "pill-err"}`;
-      badge.textContent = passed ? "APROVADO" : "REPROVADO";
+      badge.textContent = passed ? trUi("APROVADO", "PASSED") : trUi("REPROVADO", "FAILED");
 
       const qBtn = $("btnDownloadQuarantine");
       const qCount = quarantine ? Number(quarantine.quarantine_rows || 0) : 0;
       if (qBtn) {
         qBtn.classList.toggle("btn-muted", qCount === 0);
         qBtn.setAttribute("aria-disabled", String(qCount === 0));
-        qBtn.textContent = qCount > 0 ? `↓ Quarentena (${fmtInt(qCount)})` : "↓ Quarentena (0)";
+        qBtn.textContent = trUi(`↓ Quarentena (${fmtInt(qCount)})`, `↓ Quarantine (${fmtInt(qCount)})`);
       }
 
       const ringColor = sc.total >= 80 ? "var(--ok-bar)" : (sc.total >= 60 ? "var(--warn-bar)" : "var(--err-bar)");
       const textTone = sc.total >= 80 ? "var(--ok)" : (sc.total >= 60 ? "var(--warn)" : "var(--err)");
       const penaltyHtml = sc.volume_penalty > 0
-        ? `<div class="penalty-tag" title="Soma dos pilares (${escapeHtml(sc.raw_total)}) reduzida pelo teto volumétrico de linhas rejeitadas">−${escapeHtml(sc.volume_penalty)} pts · quarentena (${Math.round((sc.reject_ratio || 0) * 100)}%)</div>`
+        ? `<div class="penalty-tag" title="Raw pillars (${escapeHtml(sc.raw_total)}) capped by quarantine ratio">−${escapeHtml(sc.volume_penalty)} pts · ${trUi("quarentena", "quarantine")} (${Math.round((sc.reject_ratio || 0) * 100)}%)</div>`
         : "";
 
       const pbar = (label, pts) => {
@@ -946,33 +1039,38 @@
           <div>
             <div class="score-headline" style="color:${textTone};">${escapeHtml(sc.total)} <span>/ 100</span></div>
             <div class="muted" style="font-size:0.82rem;line-height:1.4;">
-              <div><strong>Nota ${escapeHtml(sc.grade)}</strong>${quarantine ? ` · ${escapeHtml(fmtInt(quarantine.valid_rows))} limpas` : ""}</div>
-              ${quarantine ? `<div style="white-space:nowrap;">${escapeHtml(fmtInt(quarantine.quarantine_rows))} em quarentena</div>` : ""}
+              <div><strong>${trUi("Nota", "Grade")} ${escapeHtml(sc.grade)}</strong>${quarantine ? ` · ${escapeHtml(fmtInt(quarantine.valid_rows))} ${trUi("limpas", "clean")}` : ""}</div>
+              ${quarantine ? `<div style="white-space:nowrap;">${escapeHtml(fmtInt(quarantine.quarantine_rows))} ${trUi("em quarentena", "quarantined")}</div>` : ""}
             </div>
             ${penaltyHtml}
           </div>
         </div>
         <div class="pillars-grid">
           ${pbar("Schema Match", p.schema)}
-          ${pbar("Completude", p.completeness)}
-          ${pbar("Regras de Negócio", p.rules)}
-          ${pbar("LGPD / PII Guard", p.lgpd)}
+          ${pbar(trUi("Completude", "Completeness"), p.completeness)}
+          ${pbar(trUi("Regras de Negócio", "Business Rules"), p.rules)}
+          ${pbar(trUi("LGPD / PII Guard", "PII / Privacy Guard"), p.lgpd)}
         </div>
       `;
 
-      $("reportMetrics").textContent = `${s.checks_passed}/${s.checks_total} checks aprovados · ${s.errors} erros · ${s.warnings} avisos`;
+      $("reportMetrics").textContent = trUi(
+        `${s.checks_passed}/${s.checks_total} checks aprovados · ${s.errors} erros · ${s.warnings} avisos`,
+        `${s.checks_passed}/${s.checks_total} checks passed · ${s.errors} errors · ${s.warnings} warnings`,
+      );
 
       const tbody = $("violationRows");
       tbody.innerHTML = "";
       if (report.violations.length === 0) {
         const okMsg = isProfiling
-          ? "Baseline inferido sem corrupções estruturais — pronto para formalizar contrato e validar próximos lotes."
-          : "Nenhuma violação encontrada. Lote 100% aderente ao contrato.";
+          ? trUi("Baseline inferido sem corrupções estruturais — pronto para formalizar contrato e validar próximos lotes.", "Baseline inferred with zero structural corruptions — ready to formalize contract and validate new batches.")
+          : trUi("Nenhuma violação encontrada. Lote 100% aderente ao contrato.", "No violations found. Batch is 100% compliant with the contract.");
         tbody.innerHTML = `<tr><td colspan="4" style="color:var(--ok);font-weight:600;">${okMsg}</td></tr>`;
       } else {
         const sorted = [...report.violations].sort((a, b) => (a.severity === "error" ? -1 : 1) - (b.severity === "error" ? -1 : 1));
         for (const v of sorted) {
-          const pill = v.severity === "error" ? `<span class="pill pill-err">ERRO</span>` : `<span class="pill pill-warn">AVISO</span>`;
+          const pill = v.severity === "error"
+            ? `<span class="pill pill-err">${trUi("ERRO", "ERROR")}</span>`
+            : `<span class="pill pill-warn">${trUi("AVISO", "WARN")}</span>`;
           const rawSamples = (v.samples || []).slice(0, 3).map((x) => String(x)).join(", ") || "—";
           const safeSamples = escapeHtml(rawSamples);
           const tr = document.createElement("tr");
